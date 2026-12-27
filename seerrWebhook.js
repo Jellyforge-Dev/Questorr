@@ -368,6 +368,32 @@ export function resolveMediaTypeChannel(mediaType) {
 }
 
 /**
+ * Per-subtype Discord channel override for TV Episode / Season notifications.
+ * Returns JELLYFIN_EPISODE_CHANNEL_ID or JELLYFIN_SEASON_CHANNEL_ID when the
+ * webhook targets an episode or season and that override is configured.
+ */
+export function resolveTvSubtypeChannel(mediaType, extra) {
+  if (mediaType !== "tv" && mediaType !== "episode" && mediaType !== "season") {
+    return null;
+  }
+  const hasEpisode =
+    mediaType === "episode" ||
+    (Array.isArray(extra) &&
+      extra.some((item) => /^episode$/i.test(String(item?.name || "").trim())));
+  if (hasEpisode && process.env.JELLYFIN_EPISODE_CHANNEL_ID) {
+    return process.env.JELLYFIN_EPISODE_CHANNEL_ID;
+  }
+  const hasSeason =
+    mediaType === "season" ||
+    (Array.isArray(extra) &&
+      extra.some((item) => /^(?:requested )?seasons?$/i.test(String(item?.name || "").trim())));
+  if (hasSeason && process.env.JELLYFIN_SEASON_CHANNEL_ID) {
+    return process.env.JELLYFIN_SEASON_CHANNEL_ID;
+  }
+  return null;
+}
+
+/**
  * Match a filesystem path against the configured `SEERR_ROOT_FOLDER_CHANNELS`
  * mapping. Returns the matching channel ID or null.
  *
@@ -853,6 +879,13 @@ async function processEvent(data, eventType, cfg, client) {
     } catch (e) {
       logger.debug(`[SEERR WEBHOOK] Tier-3.5 item-path lookup failed: ${e.message}`);
     }
+  }
+
+  // Per-subtype override for Episode / Season notifications
+  const subtypeOverride = !cfg.adminOnly ? resolveTvSubtypeChannel(mediaType, extra) : null;
+  if (subtypeOverride) {
+    logger.info(`[SEERR WEBHOOK] ✅ Episode/Season override → channel ${subtypeOverride}`);
+    channelId = subtypeOverride;
   }
 
   // Step 2b: Retry Jellyfin library lookup for MEDIA_AVAILABLE if item wasn't found

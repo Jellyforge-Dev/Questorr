@@ -26,6 +26,8 @@ function makeClient(send) {
 beforeEach(() => {
   vi.clearAllMocks();
   delete process.env.TMDB_API_KEY; // keep buildEmbed offline (no axios)
+  delete process.env.JELLYFIN_EPISODE_CHANNEL_ID;
+  delete process.env.JELLYFIN_SEASON_CHANNEL_ID;
   process.env.JELLYFIN_CHANNEL_ID = "chan-1";
 });
 
@@ -61,6 +63,30 @@ describe("jellyfinPoller doNotify → notifyDedup", () => {
 
     // markPosted still runs (audit), but with no tmdbId — dispatcher won't mark dedup.
     expect(markPosted).toHaveBeenCalledWith(expect.objectContaining({ tmdbId: null }));
+  });
+
+  it("overrides channel for Episode items when JELLYFIN_EPISODE_CHANNEL_ID is set", async () => {
+    process.env.JELLYFIN_EPISODE_CHANNEL_ID = "chan-episodes";
+    const send = vi.fn(async () => ({ id: "msg-ep" }));
+    const client = makeClient(send);
+    const item = { Type: "Episode", Name: "Pilot", Id: "jf-ep", IndexNumber: 1, ParentIndexNumber: 1, ProviderIds: { Tmdb: "125988" } };
+
+    await doNotify(client, item, "key", "http://jf", {}, {}, {});
+
+    expect(client.channels.fetch).toHaveBeenCalledWith("chan-episodes");
+    expect(markPosted).toHaveBeenCalledWith(expect.objectContaining({ channelId: "chan-episodes" }));
+  });
+
+  it("overrides channel for Season items when JELLYFIN_SEASON_CHANNEL_ID is set", async () => {
+    process.env.JELLYFIN_SEASON_CHANNEL_ID = "chan-seasons";
+    const send = vi.fn(async () => ({ id: "msg-se" }));
+    const client = makeClient(send);
+    const item = { Type: "Season", Name: "Season 2", Id: "jf-se", IndexNumber: 2, ProviderIds: { Tmdb: "125988" } };
+
+    await doNotify(client, item, "key", "http://jf", {}, {}, {});
+
+    expect(client.channels.fetch).toHaveBeenCalledWith("chan-seasons");
+    expect(markPosted).toHaveBeenCalledWith(expect.objectContaining({ channelId: "chan-seasons" }));
   });
 });
 

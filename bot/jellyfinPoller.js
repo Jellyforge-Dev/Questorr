@@ -832,6 +832,15 @@ export async function doNotify(client, item, apiKey, baseUrl, libraryMap, librar
   // Fallback channel
   if (!channelId) channelId = process.env.JELLYFIN_CHANNEL_ID || null;
 
+  // Per-type overrides for Episodes and Seasons take precedence over library/default channels
+  if (itemType === "Episode" && process.env.JELLYFIN_EPISODE_CHANNEL_ID) {
+    channelId = process.env.JELLYFIN_EPISODE_CHANNEL_ID;
+    logger.info(`[Jellyfin Poller] Episode override → channel ${channelId}`);
+  } else if (itemType === "Season" && process.env.JELLYFIN_SEASON_CHANNEL_ID) {
+    channelId = process.env.JELLYFIN_SEASON_CHANNEL_ID;
+    logger.info(`[Jellyfin Poller] Season override → channel ${channelId}`);
+  }
+
   if (!channelId) {
     logger.debug(`[Jellyfin Poller] No channel for "${item.Name}" – skipping`);
     return;

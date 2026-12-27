@@ -19,10 +19,18 @@ vi.mock("../bot/botState.js", () => ({ pendingRequests: new Map(), savePendingRe
 vi.mock("axios", () => ({ default: { get: vi.fn(), post: vi.fn() } }));
 vi.mock("../api/tmdb.js", () => ({ findBestBackdrop: vi.fn(), getTmdbLanguage: vi.fn(() => "en") }));
 
-const { matchRootFolderToChannel, resolveMediaTypeChannel, resolveChannel } =
+const { matchRootFolderToChannel, resolveMediaTypeChannel, resolveTvSubtypeChannel, resolveChannel } =
   await import("../seerrWebhook.js");
 
-const ENV_KEYS = ["SEERR_ROOT_FOLDER_CHANNELS", "CHANNEL_MOVIES", "CHANNEL_SERIES", "SEERR_CHANNEL_ID", "JELLYFIN_CHANNEL_ID"];
+const ENV_KEYS = [
+  "SEERR_ROOT_FOLDER_CHANNELS",
+  "CHANNEL_MOVIES",
+  "CHANNEL_SERIES",
+  "SEERR_CHANNEL_ID",
+  "JELLYFIN_CHANNEL_ID",
+  "JELLYFIN_EPISODE_CHANNEL_ID",
+  "JELLYFIN_SEASON_CHANNEL_ID",
+];
 beforeEach(() => {
   vi.clearAllMocks();
   ENV_KEYS.forEach((k) => delete process.env[k]);
@@ -107,5 +115,26 @@ describe("resolveChannel — tier priority", () => {
 
   it("returns null when no tier resolves and no fallback is configured", async () => {
     expect(await resolveChannel(null, 123, "movie")).toBeNull();
+  });
+});
+
+describe("resolveTvSubtypeChannel", () => {
+  it("routes episode webhooks to JELLYFIN_EPISODE_CHANNEL_ID", () => {
+    process.env.JELLYFIN_EPISODE_CHANNEL_ID = "chan-episodes";
+    expect(resolveTvSubtypeChannel("tv", [{ name: "Episode", value: "3" }])).toBe("chan-episodes");
+    expect(resolveTvSubtypeChannel("episode", [])).toBe("chan-episodes");
+  });
+
+  it("routes season webhooks to JELLYFIN_SEASON_CHANNEL_ID", () => {
+    process.env.JELLYFIN_SEASON_CHANNEL_ID = "chan-seasons";
+    expect(resolveTvSubtypeChannel("tv", [{ name: "Requested Seasons", value: "2" }])).toBe("chan-seasons");
+    expect(resolveTvSubtypeChannel("season", [])).toBe("chan-seasons");
+  });
+
+  it("returns null when overrides are unset or media is not tv", () => {
+    expect(resolveTvSubtypeChannel("tv", [{ name: "Episode", value: "1" }])).toBeNull();
+    process.env.JELLYFIN_EPISODE_CHANNEL_ID = "chan-episodes";
+    expect(resolveTvSubtypeChannel("movie", [{ name: "Episode", value: "1" }])).toBeNull();
+    expect(resolveTvSubtypeChannel("tv", [])).toBeNull();
   });
 });
