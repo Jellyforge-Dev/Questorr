@@ -4,6 +4,9 @@ const markPosted = vi.fn();
 const shouldPost = vi.fn(() => ({ post: true }));
 const checkMediaStatus = vi.fn(() => ({ exists: false }));
 const fetchItemDetails = vi.fn();
+const fetchItemsAddedSince = vi.fn(async () => []);
+const seasonHasEpisodes = vi.fn(async () => true);
+const tmdbGetDetails = vi.fn();
 const fetchLibraryMap = vi.fn(async () => ({ libraries: [], libraryIdMap: new Map() }));
 
 vi.mock("../utils/notificationDispatcher.js", () => ({ markPosted, shouldPost }));
@@ -13,7 +16,8 @@ vi.mock("../utils/logger.js", () => ({ default: { debug: vi.fn(), info: vi.fn(),
 vi.mock("../api/jellyfin.js", () => ({
   findLibraryByAncestors: vi.fn(async () => null),
   fetchLatestAdditions: vi.fn(async () => []),
-  fetchItemsAddedSince: vi.fn(async () => []),
+  fetchItemsAddedSince,
+  seasonHasEpisodes,
   scanAllItemsForUnseen: vi.fn(async () => ({ newItems: [], totalScanned: 0 })),
   seedAllItemIds: vi.fn(async () => 0),
   fetchItemDetails,
@@ -21,7 +25,9 @@ vi.mock("../api/jellyfin.js", () => ({
   getLibraryChannels: () => ({}),
 }));
 
-const { processPendingMetadata, _pendingMetadataForTests, hasFullMetadata } = await import("../bot/jellyfinPoller.js");
+vi.mock("../api/tmdb.js", () => ({ findBestBackdrop: () => null, tmdbGetDetails, tmdbResolveJellyfinItem: vi.fn(async () => null) }));
+
+const { notifyItem, processPendingMetadata, _pendingMetadataForTests, hasFullMetadata } = await import("../bot/jellyfinPoller.js");
 const pending = _pendingMetadataForTests();
 
 function makeClient(send) {
@@ -30,6 +36,7 @@ function makeClient(send) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  seasonHasEpisodes.mockResolvedValue(true);
   pending.clear();
   process.env.JELLYFIN_CHANNEL_ID = "chan-1";
   process.env.TMDB_API_KEY = "REPLACE_ME";
@@ -79,5 +86,83 @@ describe("processPendingMetadata", () => {
     const send = vi.fn(async () => ({ id: "m" }));
     await processPendingMetadata(makeClient(send), "key", "http://jf");
     expect(fetchItemDetails).not.toHaveBeenCalled();
+  });
+});
+
+describe("seasons and episodes wait for metadata", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const show = { poster_path: "/show.jpg", overview: "Series overview.", seasons: [] };
+  const episode = { Id: "ep", Type: "Episode", Name: "show.s10e03", SeriesId: "show", SeriesName: "Show", ParentIndexNumber: 10, IndexNumber: 3, ProviderIds: {} };
+  const season = { Id: "se", Type: "Season", Name: "Season 3", SeriesId: "show", SeriesName: "Show", IndexNumber: 3, ProviderIds: {} };
+  let items;
+  let send;
+
+  beforeEach(() => {
+    process.env.JELLYFIN_NOTIFY_EPISODES = "true";
+    process.env.JELLYFIN_NOTIFY_SEASONS = "true";
+    items = { show: { Id: "show", ProviderIds: {} } };
+    fetchItemDetails.mockImplementation(async (id) => items[id] ?? null);
+    tmdbGetDetails.mockResolvedValue(show);
+    send = vi.fn(async () => ({ id: "m" }));
+  });
+  afterEach(() => {
+    delete process.env.JELLYFIN_NOTIFY_EPISODES;
+    delete process.env.JELLYFIN_NOTIFY_SEASONS;
+  });
+
+  const notify = (item) => notifyItem(makeClient(send), item, "key", "http://jf", new Map(), new Map(), {});
+  const runQueue = () => processPendingMetadata(makeClient(send), "key", "http://jf");
+
+  it("queues an episode until its series and the episode itself are identified", async () => {
+    await notify(episode);
+    items.ep = episode;
+    items.show = { Id: "show", ProviderIds: { Tmdb: "42" } };
+    await runQueue();
+    expect(send).not.toHaveBeenCalled();
+
+    items.ep = { ...episode, Name: "Real title", Overview: "Episode overview." };
+    await runQueue();
+    expect(send).toHaveBeenCalledTimes(1);
+    const embed = send.mock.calls[0][0].embeds[0].data;
+    expect(embed.title).toContain("Real title");
+    expect(embed.thumbnail.url).toContain("/show.jpg");
+    expect(pending.size).toBe(0);
+  });
+
+  it("posts at once when everything is already there", async () => {
+    items.show = { Id: "show", ProviderIds: { Tmdb: "42" } };
+    await notify(season);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(pending.size).toBe(0);
+  });
+
+  it("does not wait without a TMDB key", async () => {
+    delete process.env.TMDB_API_KEY;
+    await notify(episode);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("never announces a season that only has missing episodes", async () => {
+    seasonHasEpisodes.mockResolvedValue(false);
+    items.show = { Id: "show", ProviderIds: { Tmdb: "42" } };
+    items.se = season;
+    await notify(season);
+    pending.set("se", Date.now() - DAY);
+    await runQueue();
+    expect(send).not.toHaveBeenCalled();
+    expect(pending.has("se")).toBe(true);
+
+    seasonHasEpisodes.mockResolvedValue(true);
+    await runQueue();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops such a season after a week", async () => {
+    seasonHasEpisodes.mockResolvedValue(false);
+    items.se = season;
+    pending.set("se", Date.now() - 8 * DAY);
+    await runQueue();
+    expect(send).not.toHaveBeenCalled();
+    expect(pending.has("se")).toBe(false);
   });
 });

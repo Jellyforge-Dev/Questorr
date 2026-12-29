@@ -252,7 +252,7 @@ describe("jellyfinPoller season/episode artwork and Seerr link", () => {
     process.env.TMDB_API_KEY = "REPLACE_ME";
     process.env.SEERR_URL = "http://seerr";
     axiosGet.mockImplementation(async (url) => {
-      if (url === "http://jf/Items/jf-show") return { data: { Id: "jf-show", ProviderIds: { Tmdb: "4242" } } };
+      if (url === "http://jf/Items") return { data: { Items: [{ Id: "jf-show", ProviderIds: { Tmdb: "4242" } }] } };
       if (url.endsWith("/tv/4242")) return { data: show };
       throw new Error(`unexpected url ${url}`);
     });

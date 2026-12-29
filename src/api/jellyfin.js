@@ -546,6 +546,7 @@ export async function fetchLatestAdditions(apiKey, baseUrl, limit = 10, type = "
         Fields: "ProviderIds,Overview,Genres,ProductionYear,CommunityRating,DateCreated,SeriesName,ParentIndexNumber,IndexNumber",
         IncludeItemTypes: includeTypes,
         Recursive: true,
+        ExcludeLocationTypes: "Virtual",
       },
       timeout: 8000,
     });
@@ -575,6 +576,7 @@ export async function seedAllItemIds(apiKey, baseUrl, onBatch) {
       params: {
         Recursive: true,
         IncludeItemTypes: "Movie,Series,Season,Episode",
+        ExcludeLocationTypes: "Virtual",
         Fields: "Id",
         StartIndex: startIndex,
         Limit: batchSize,
@@ -623,6 +625,7 @@ export async function fetchItemsAddedSince(apiKey, baseUrl, opts = {}) {
         params: {
           Recursive: true,
           IncludeItemTypes: "Movie,Series,Season,Episode",
+          ExcludeLocationTypes: "Virtual", // missing episodes; API keys get them by default
           Fields: "ProviderIds,Overview,Genres,ProductionYear,CommunityRating,DateCreated,SeriesName,ParentIndexNumber,IndexNumber",
           SortBy: "DateCreated",
           SortOrder: "Descending",
@@ -685,6 +688,7 @@ export async function scanAllItemsForUnseen(apiKey, baseUrl, seenIds, maxNew = 5
         params: {
           Recursive: true,
           IncludeItemTypes: "Movie,Series,Season,Episode",
+          ExcludeLocationTypes: "Virtual", // missing episodes; API keys get them by default
           Fields: "ProviderIds,Overview,Genres,ProductionYear,CommunityRating,DateCreated,SeriesName,ParentIndexNumber,IndexNumber",
           SortBy: "DateCreated",
           SortOrder: "Descending",
@@ -738,6 +742,46 @@ export async function scanAllItemsForUnseen(apiKey, baseUrl, seenIds, maxNew = 5
 }
 
 /**
+ * Fetch one item via the /Items list. GET /Items/{id} needs a user and always
+ * fails with a plain API key.
+ */
+async function fetchItemById(itemId, fields, apiKey, baseUrl, timeout) {
+  const response = await axios.get(`${baseUrl.replace(/\/$/, "")}/Items`, {
+    headers: jellyfinAuthHeaders(apiKey),
+    params: { Ids: itemId, Fields: fields },
+    timeout,
+  });
+  return response.data?.Items?.[0] || null;
+}
+
+/**
+ * Whether a season contains at least one episode with a file. Jellyfin also
+ * creates seasons that only consist of missing episodes. Returns true when this
+ * cannot be determined, so a failed lookup never holds back a notification.
+ */
+export async function seasonHasEpisodes(season, apiKey, baseUrl) {
+  if (!season.SeriesId || season.IndexNumber == null) return true;
+  try {
+    const response = await axios.get(`${baseUrl.replace(/\/$/, "")}/Items`, {
+      headers: jellyfinAuthHeaders(apiKey),
+      params: {
+        ParentId: season.SeriesId,
+        ParentIndexNumber: season.IndexNumber,
+        IncludeItemTypes: "Episode",
+        Recursive: true,
+        ExcludeLocationTypes: "Virtual",
+        Limit: 1,
+      },
+      timeout: 5000,
+    });
+    return (response.data?.Items || []).length > 0;
+  } catch (err) {
+    logger.warn(`[Jellyfin] Episode check for season ${season.Id} failed: ${err?.message || err}`);
+    return true;
+  }
+}
+
+/**
  * Fetch detailed information about a specific item
  * @param {string} itemId - Jellyfin item ID
  * @param {string} apiKey - Jellyfin API key
@@ -746,20 +790,13 @@ export async function scanAllItemsForUnseen(apiKey, baseUrl, seenIds, maxNew = 5
  */
 export async function fetchItemDetails(itemId, apiKey, baseUrl) {
   try {
-    const url = `${baseUrl.replace(/\/$/, "")}/Items/${itemId}`;
-    const response = await axios.get(url, {
-      headers: jellyfinAuthHeaders(apiKey),
-      // Round 10: explicitly request the fields needed for rich embeds.
-      // Without this, Jellyfin's /Items/{id} returns only the default field set
-      // (no ProviderIds, Overview, Genres) — which would strip metadata from
-      // the freshItem used for the delayed-notification path in jellyfinPoller.
-      params: {
-        Fields: "ProviderIds,Overview,Genres,ProductionYear,CommunityRating,DateCreated,SeriesName,ParentIndexNumber,IndexNumber,Path",
-      },
-      timeout: 5000,
-    });
-
-    return response.data;
+    return await fetchItemById(
+      itemId,
+      "ProviderIds,Overview,Genres,ProductionYear,CommunityRating,DateCreated,SeriesName,ParentIndexNumber,IndexNumber,Path",
+      apiKey,
+      baseUrl,
+      5000
+    );
   } catch (err) {
     logger.warn(
       `Failed to fetch item details for ${itemId}:`,
@@ -789,13 +826,8 @@ export async function fetchItemDetails(itemId, apiKey, baseUrl) {
 export async function fetchItemPath(itemId, apiKey, baseUrl) {
   if (!itemId || !apiKey || !baseUrl) return null;
   try {
-    const url = `${baseUrl.replace(/\/$/, "")}/Items/${itemId}`;
-    const response = await axios.get(url, {
-      headers: jellyfinAuthHeaders(apiKey),
-      params: { Fields: "Path" },
-      timeout: 10000,
-    });
-    return response.data?.Path || null;
+    const item = await fetchItemById(itemId, "Path", apiKey, baseUrl, 10000);
+    return item?.Path || null;
   } catch (err) {
     logger.warn(`[Jellyfin] fetchItemPath(${itemId}) failed: ${err?.message || err}`);
     return null;

@@ -868,7 +868,10 @@ async function processEvent(data, eventType, cfg, client) {
   logger.info(`[SEERR WEBHOOK] Target channel: ${channelId} | Jellyfin item: ${jellyfinItemId || "not found"}`);
 
   // Build embed and buttons
-  const embed = await buildEmbed(data, eventType, cfg, tmdbDetails, mediaType, tmdbId, subject, message, image, request, issue, comment, extra);
+  const requesterAvatarUrl = eventType === "MEDIA_PENDING"
+    ? await resolveRequesterAvatar(data, tmdbId, mediaType, client)
+    : null;
+  const embed = await buildEmbed(data, eventType, cfg, tmdbDetails, mediaType, tmdbId, subject, message, image, request, issue, comment, extra, requesterAvatarUrl);
   const tmdbCollectionId = tmdbDetails?.belongs_to_collection?.id || null;
   const buttons = buildButtons(eventType, mediaType, tmdbId, imdbId, jellyfinItemId, "CHANNEL", tmdbCollectionId);
 
@@ -1029,7 +1032,30 @@ export function localizedTitle(tmdbDetails, mediaType) {
   return year ? `${name} (${year})` : name;
 }
 
-async function buildEmbed(data, eventType, cfg, tmdbDetails, mediaType, tmdbId, subject, message, image, request, issue, comment, extra) {
+// Avatar for the "Requested by" footer. Discord's servers load the image, so a
+// Discord CDN URL is preferred: Seerr's own avatar is usually a path relative to
+// SEERR_URL, which is often only reachable in the local network.
+export async function resolveRequesterAvatar(data, tmdbId, mediaType, client) {
+  const pendingRecord = tmdbId != null ? getPendingByMedia(tmdbId, mediaType) : null;
+  if (pendingRecord?.discordAvatarUrl) return pendingRecord.discordAvatarUrl;
+
+  const discordId = await findDiscordIdForSeerrUser(data);
+  if (discordId) {
+    try {
+      const user = await client.users.fetch(discordId);
+      return user.displayAvatarURL({ size: 128 });
+    } catch (err) {
+      logger.debug(`[SEERR WEBHOOK] Could not load Discord avatar for ${discordId}: ${err.message}`);
+    }
+  }
+
+  const seerrUrl = process.env.SEERR_URL;
+  const seerrAvatar = data.request?.requestedBy_avatar;
+  if (!seerrAvatar || !seerrUrl) return null;
+  return seerrAvatar.startsWith("http") ? seerrAvatar : `${seerrUrl.replace(/\/+$/, "")}${seerrAvatar}`;
+}
+
+async function buildEmbed(data, eventType, cfg, tmdbDetails, mediaType, tmdbId, subject, message, image, request, issue, comment, extra, requesterAvatarUrl = null) {
   const isMediaEvent = MEDIA_EVENT_TYPES.has(eventType);
   const titleOverride = isMediaEvent ? localizedTitle(tmdbDetails, mediaType) : null;
   const overviewOverride = isMediaEvent ? tmdbDetails?.overview : null;
@@ -1046,25 +1072,7 @@ async function buildEmbed(data, eventType, cfg, tmdbDetails, mediaType, tmdbId, 
   if (requesterName && eventType === "MEDIA_PENDING") {
     const requesterFooter = t("requested_by").replace("{{user}}", requesterName);
     const combinedFooter = footerText ? `${requesterFooter} \u2022 ${footerText}` : requesterFooter;
-
-    // Prefer the Discord requester's own avatar (captured at request-click time,
-    // always a publicly reachable discord.com CDN URL) over Seerr's
-    // requestedBy_avatar — the latter is often unset, or a path relative to
-    // SEERR_URL, which is frequently a LAN-only/localhost address that Discord's
-    // servers can't reach to render the embed icon.
-    let avatarUrl = null;
-    const pendingRecord = tmdbId != null ? getPendingByMedia(tmdbId, mediaType) : null;
-    if (pendingRecord?.discordAvatarUrl) {
-      avatarUrl = pendingRecord.discordAvatarUrl;
-    } else {
-      const seerrUrl = process.env.SEERR_URL;
-      if (request?.requestedBy_avatar && seerrUrl) {
-        avatarUrl = request.requestedBy_avatar.startsWith("http")
-          ? request.requestedBy_avatar
-          : `${seerrUrl.replace(/\/+$/, "")}${request.requestedBy_avatar}`;
-      }
-    }
-    embed.setFooter(avatarUrl ? { text: combinedFooter, iconURL: avatarUrl } : { text: combinedFooter });
+    embed.setFooter(requesterAvatarUrl ? { text: combinedFooter, iconURL: requesterAvatarUrl } : { text: combinedFooter });
   } else if (footerText) {
     embed.setFooter({ text: footerText });
   }

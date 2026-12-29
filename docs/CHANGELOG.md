@@ -14,6 +14,10 @@
 - The separate channels for episodes and seasons were neither saved by the dashboard nor used by the poller (#15).
 - The *Episodes*/*Seasons* checkboxes in the library list had no effect on save. They now stay in sync with the notification type checkboxes and no longer add a bogus `"on"` library.
 - Saved library channels could appear empty after a page reload and be overwritten by the next change.
+- Single Jellyfin items could not be loaded with an API key. Movies and series that were still waiting for metadata were therefore dropped without a notification, and seasons/episodes had no artwork.
+- Season and episode notifications were sent before Jellyfin had identified the files. They now wait for metadata (up to about 30 minutes), like movies and series.
+- Episodes that Jellyfin only lists as *missing*, and seasons without any available episode, are no longer announced.
+- The requester's avatar was missing on requests made directly in Seerr. The avatar of the mapped Discord user is now used.
 
 ---
 
@@ -295,6 +299,10 @@ The browser now warns before navigating away from the dashboard when there are u
 - Die eigenen Channels für Episoden und Staffeln wurden weder vom Dashboard gespeichert noch vom Poller verwendet (#15).
 - Die Checkboxen *Episodes*/*Seasons* in der Bibliotheksliste hatten beim Speichern keine Wirkung. Sie sind jetzt mit den Benachrichtigungstypen synchron und legen keine falsche Bibliothek `"on"` mehr an.
 - Gespeicherte Bibliotheks-Channels konnten nach dem Neuladen leer erscheinen und bei der nächsten Änderung überschrieben werden.
+- Einzelne Jellyfin-Einträge ließen sich mit einem API-Key nicht laden. Filme und Serien, die noch auf Metadaten warteten, wurden deshalb ohne Meldung verworfen, und Staffeln/Episoden hatten keine Bilder.
+- Staffel- und Episoden-Meldungen kamen, bevor Jellyfin die Dateien erkannt hatte. Sie warten jetzt wie Filme und Serien auf Metadaten (bis zu etwa 30 Minuten).
+- Episoden, die Jellyfin nur als *fehlend* führt, und Staffeln ohne verfügbare Episode werden nicht mehr gemeldet.
+- Bei direkt in Seerr gestellten Anfragen fehlte das Bild des Anfragers. Jetzt wird der Avatar des zugeordneten Discord-Nutzers verwendet.
 
 ---
 

@@ -54,7 +54,7 @@ import {
   resolveConfigLibraryId,
   resolveTargetChannel,
 } from "../jellyfin/libraryResolver.js";
-import { findLibraryByAncestors, fetchLatestAdditions, fetchItemsAddedSince, scanAllItemsForUnseen, seedAllItemIds, fetchItemDetails, jellyfinAuthHeaders } from "../api/jellyfin.js";
+import { findLibraryByAncestors, fetchLatestAdditions, fetchItemsAddedSince, scanAllItemsForUnseen, seedAllItemIds, fetchItemDetails, seasonHasEpisodes, jellyfinAuthHeaders } from "../api/jellyfin.js";
 import { findBestBackdrop, tmdbGetDetails, tmdbResolveJellyfinItem } from "../api/tmdb.js";
 import { CONFIG_PATH } from "../utils/configFile.js";
 
@@ -628,7 +628,7 @@ async function notifyBatch(client, items, apiKey, baseUrl) {
 
 // ─── Item Notification ────────────────────────────────────────────────────────
 
-async function notifyItem(client, item, apiKey, baseUrl, libraryMap, libraryIdMap, libraryChannels) {
+export async function notifyItem(client, item, apiKey, baseUrl, libraryMap, libraryIdMap, libraryChannels) {
   const itemType = item.Type;
   const typeSettings = TYPE_SETTINGS[itemType];
   if (!typeSettings) return;
@@ -678,15 +678,11 @@ async function notifyItem(client, item, apiKey, baseUrl, libraryMap, libraryIdMa
   // Hold the notification until the item has full metadata — a TMDB id that
   // yields both an image and a description — so we never post a bare card.
   // Jellyfin can take a while to scan/match a freshly imported file, so we
-  // re-check on an interval for up to ~30 minutes. Once metadata is ready we
+  // re-check every poll for up to ~30 minutes. Once metadata is ready we
   // notify (which also lets the Seerr dedup run and suppress the duplicate for
-  // Seerr downloads). Only movies/series are gated this way; episodes/seasons
-  // post immediately as before. If metadata never arrives within the window we
-  // post a basic notification anyway, so nothing is silently lost.
-  const delaySec = parseInt(process.env.JELLYFIN_POLLER_METADATA_DELAY_SECONDS ?? "60", 10);
-  const canEnrich = process.env.TMDB_API_KEY && !isNaN(delaySec) && delaySec > 0 &&
-    (itemType === "Movie" || itemType === "Series");
-  if (canEnrich && !(await hasFullMetadata(item))) {
+  // Seerr downloads). If metadata never arrives within the window we post a
+  // basic notification anyway, so nothing is silently lost.
+  if (!(await hasContent(item, apiKey, baseUrl)) || !(await isMetadataReady(item, apiKey, baseUrl))) {
     if (!pendingMetadata.has(item.Id)) {
       pendingMetadata.set(item.Id, Date.now());
       savePendingMetadata();
@@ -701,6 +697,31 @@ async function notifyItem(client, item, apiKey, baseUrl, libraryMap, libraryIdMa
 // Maximum time the poller waits for Jellyfin/TMDB to populate full metadata
 // (image + description) before falling back to a basic notification.
 const METADATA_MAX_WAIT_MS = 30 * 60 * 1000;
+
+// Seasons that only contain missing episodes are never announced. They stay
+// queued this long in case the first episode arrives.
+const EMPTY_SEASON_MAX_WAIT_MS = 7 * 24 * 60 * 60 * 1000;
+
+async function hasContent(item, apiKey, baseUrl) {
+  return item.Type !== "Season" || seasonHasEpisodes(item, apiKey, baseUrl);
+}
+
+async function isMetadataReady(item, apiKey, baseUrl) {
+  const delaySec = parseInt(process.env.JELLYFIN_POLLER_METADATA_DELAY_SECONDS ?? "60", 10);
+  if (!process.env.TMDB_API_KEY || isNaN(delaySec) || delaySec <= 0) return true;
+  if (item.Type === "Movie" || item.Type === "Series") return hasFullMetadata(item);
+
+  // Until Jellyfin has identified an episode, its name is just the file name.
+  const identified = item.Type === "Season" || item.Overview || Object.keys(item.ProviderIds || {}).length > 0;
+  if (!identified) return false;
+
+  const series = await fetchParentSeries(item, item.Type, apiKey, baseUrl);
+  const details = series?.details;
+  if (!details) return false;
+  const hasImage = series.season?.poster_path || details.poster_path || findBestBackdrop(details);
+  const hasOverview = item.Overview || series.season?.overview || details.overview;
+  return !!(hasImage && hasOverview);
+}
 
 // True when the item resolves to a TMDB entry that has BOTH an image
 // (poster/backdrop) and a description — i.e. the embed will look complete.
@@ -760,7 +781,12 @@ export async function processPendingMetadata(client, apiKey, baseUrl) {
     }
     if (!freshItem.Id) freshItem.Id = id;
 
-    const ready = await hasFullMetadata(freshItem);
+    if (!(await hasContent(freshItem, apiKey, baseUrl))) {
+      if (Date.now() - firstSeen >= EMPTY_SEASON_MAX_WAIT_MS) { pendingMetadata.delete(id); changed = true; }
+      continue;
+    }
+
+    const ready = await isMetadataReady(freshItem, apiKey, baseUrl);
     if (ready || aged) {
       if (!ready) {
         logger.info(`[Jellyfin Poller] "${freshItem.Name}" still lacks full metadata after ~${Math.round(METADATA_MAX_WAIT_MS / 60000)} min – posting a basic notification`);
