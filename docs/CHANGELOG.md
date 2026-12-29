@@ -8,6 +8,7 @@
 
 #### ✨ New
 - Season and episode notifications from the Jellyfin poller now show the poster and backdrop of the show, a description and a *View on Seerr* button.
+- New Questorr logo with separate versions for the dark and light theme, plus a matching icon and default bot avatar. An avatar that is already set in Discord is not replaced.
 
 #### 🐛 Fixes
 - The separate channels for episodes and seasons were neither saved by the dashboard nor used by the poller (#15).
@@ -288,6 +289,7 @@ The browser now warns before navigating away from the dashboard when there are u
 
 #### ✨ Neu
 - Staffel- und Episoden-Meldungen des Jellyfin-Pollers zeigen jetzt Poster und Hintergrundbild der Serie, eine Beschreibung und einen *In Seerr ansehen*-Button.
+- Neues Questorr-Logo mit eigener Version für den dunklen und den hellen Modus, dazu passendes Icon und Standard-Avatar für den Bot. Ein in Discord bereits gesetzter Avatar wird nicht ersetzt.
 
 #### 🐛 Fixes
 - Die eigenen Channels für Episoden und Staffeln wurden weder vom Dashboard gespeichert noch vom Poller verwendet (#15).

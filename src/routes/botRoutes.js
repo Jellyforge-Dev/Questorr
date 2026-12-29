@@ -472,7 +472,7 @@ router.post("/stats/reset", authenticateToken, (req, res) => {
 router.get("/widget/embed", authenticateWidget, (req, res) => {
   const baseUrl = `${req.protocol}://${req.get("host")}`;
   const apiKey = req.query.key || req.headers["x-widget-key"] || "";
-  const logoUrl = `${baseUrl}/assets/logo-transparent.png`;
+  const logoUrl = `${baseUrl}/assets/icon.png`;
 
   const html = `<!DOCTYPE html>
 <html lang="en">

@@ -15,7 +15,7 @@
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/mdbassit/Coloris@latest/dist/coloris.min.css" />
-    <link rel="icon" href="assets/logo.png" type="image/png" />
+    <link rel="icon" href="assets/icon.png" type="image/png" />
   </head>
   <body class="auth-mode">
     <div id="tetris-bg" aria-hidden="true"></div>
@@ -23,7 +23,8 @@
       <nav class="navbar">
         <div class="container">
           <a href="/" class="navbar-brand">
-            <img src="/assets/logo-transparent.png" alt="Questorr Logo" class="logo" />
+            <img src="/assets/icon.png" alt="Questorr" class="logo" />
+            <span class="brand-name" aria-hidden="true">Questorr</span>
             <span id="dummy-mode-badge" style="display:none; margin-left: 0.75rem; padding: 0.35rem 0.75rem; background: #f38ba8; color: white; border-radius: 6px; font-size: 0.75rem; font-weight: bold; white-space: nowrap;">DUMMY MODE</span>
           </a>
           <ul class="nav-links">
@@ -85,8 +86,10 @@
             <div class="hero-content">
               <!-- Auth Text -->
               <div id="hero-text-auth" style="display:flex;flex-direction:column;align-items:center;">
-                <img src="/assets/logo-transparent.png" alt="Questorr" class="auth-logo" />
-                <h1 class="hero-title">Questorr</h1>
+                <h1 class="auth-logo">
+                  <img src="/assets/logo-dark.png" alt="Questorr" class="logo-for-dark" loading="lazy" />
+                  <img src="/assets/logo-light.png" alt="Questorr" class="logo-for-light" loading="lazy" />
+                </h1>
                 <p class="hero-subtitle" data-i18n="dashboard.login_subtitle">Secure, self-hosted bridge for your media server.</p>
               </div>
 

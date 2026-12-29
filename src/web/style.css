@@ -85,8 +85,13 @@ a:hover {
   height: 44px;
   vertical-align: middle;
   transition: transform 0.3s ease, filter 0.3s ease;
-  background: transparent;
-  mix-blend-mode: screen;
+}
+
+.brand-name {
+  margin-left: 0.5rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text);
 }
 
 .navbar-brand:hover .logo {
@@ -2979,12 +2984,18 @@ body:not(.auth-mode) .hero.collapsed {
 
 /* Login page logo */
 .auth-logo {
-  width: 80px;
-  height: 80px;
-  object-fit: contain;
-  margin-bottom: 0.75rem;
-  filter: drop-shadow(0 0 20px rgba(30, 200, 160, 0.4));
-  mix-blend-mode: screen;
+  margin: 0 0 1rem;
+  line-height: 0;
+}
+
+.auth-logo img {
+  width: min(260px, 60vw);
+  height: auto;
+}
+
+[data-theme="light"] .logo-for-dark,
+:root:not([data-theme="light"]) .logo-for-light {
+  display: none;
 }
 
 /* Config pane fieldset redesign */
@@ -3162,16 +3173,6 @@ body::after {
   opacity: 0.6 !important;
   letter-spacing: 0.1em !important;
   margin-bottom: 1.5rem !important;
-}
-
-/* Auth logo */
-.auth-logo {
-  width: 80px !important;
-  height: 80px !important;
-  mix-blend-mode: screen !important;
-  filter: drop-shadow(0 0 12px rgba(30,200,160,0.8)) !important;
-  margin-bottom: 1rem !important;
-  image-rendering: pixelated;
 }
 
 /* Auth Card */
@@ -3652,6 +3653,10 @@ body::after { display: none !important; }
 
   .navbar-brand .logo {
     height: 32px !important;
+  }
+
+  .brand-name {
+    display: none;
   }
 
   .nav-links {
@@ -4450,19 +4455,7 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--pixel-teal); out
   }
 }
 
-/* ── LIGHT fixes: logo legibility, About readability, contrast ── */
-/* The wordmark logo is light art (uses mix-blend on dark). On paper give
-   it a dark chip so "Questorr" reads clearly. */
-[data-theme="light"] .navbar-brand .logo,
-[data-theme="light"] .auth-logo {
-  mix-blend-mode: normal !important;
-  filter: none !important;
-  background: #1b2420;
-  padding: 3px 6px;
-  border: 1px solid var(--pixel-border);
-  box-shadow: 2px 2px 0 rgba(10, 125, 95, 0.25);
-  border-radius: 0;
-}
+/* ── LIGHT fixes: About readability, contrast ── */
 [data-theme="light"] .dashboard-title { color: var(--mauve) !important; }
 
 /* Accent texts follow the deepened light tokens */

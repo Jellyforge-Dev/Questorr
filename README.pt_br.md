@@ -1,5 +1,8 @@
 <div align="center">
-  <img src="./assets/logo-transparent.png" alt="Questorr Logo" width="160"/>
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="./assets/logo-light.png">
+    <img src="./assets/logo-dark.png" alt="Questorr Logo" width="300"/>
+  </picture>
 
   # Questorr
 
