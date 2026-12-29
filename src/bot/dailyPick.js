@@ -24,6 +24,14 @@ function msUntilTime(hour, minute) {
   return next - now;
 }
 
+/** Stops both daily jobs of this module. */
+export function stopDailyPicks() {
+  clearTimeout(dailyRandomPickTimer);
+  clearTimeout(dailyRecommendationTimer);
+  dailyRandomPickTimer = null;
+  dailyRecommendationTimer = null;
+}
+
 export function scheduleDailyRandomPick(client) {
   if (dailyRandomPickTimer) {
     clearTimeout(dailyRandomPickTimer);

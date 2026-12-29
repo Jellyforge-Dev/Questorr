@@ -7,10 +7,31 @@
 ### 🚧 Unreleased
 
 #### ✨ New
-- Season and episode notifications from the Jellyfin poller now show the poster and backdrop of the show, a description and a *View on Seerr* button.
 - New Questorr logo with separate versions for the dark and light theme, plus a matching icon and default bot avatar. An avatar that is already set in Discord is not replaced.
 
+---
+
+### 🚨 v2.4.6
+
+> **Important fix, please update.** Since v2.4.0, Questorr started a full Jellyfin
+> library scan before every poll (every 2 minutes by default). Jellyfin cancels a
+> running scan when a new one is requested, so on larger libraries scans never
+> finished and could keep the CPU at 100 %.
+>
+> **Questorr no longer starts library scans.** Jellyfin has to pick up new files
+> itself: enable real-time monitoring for your libraries, schedule a scan, or let
+> Sonarr/Radarr notify Jellyfin. If you relied on Questorr's scans, notifications
+> will otherwise arrive later or not at all.
+
+#### ✨ New
+- Season and episode notifications from the Jellyfin poller now show the poster and backdrop of the show, a description and a *View on Seerr* button.
+
 #### 🐛 Fixes
+- Removed the automatic Jellyfin library scans and the `JELLYFIN_AUTO_REFRESH` setting. An existing value is ignored and deleted from `config.json`. Questorr now only reads from Jellyfin, including *Poll now*.
+- Stopping and starting the bot during the first poll could leave a second poll timer running that could not be stopped. Polls and manual checks no longer overlap.
+- Stopping the bot now also stops the health alerts and the daily and weekly posts.
+- If Jellyfin was unreachable during the very first start, existing content could be announced as new afterwards. Questorr now waits until Jellyfin responds.
+- Items found shortly before a restart or a Jellyfin outage are no longer lost.
 - The separate channels for episodes and seasons were neither saved by the dashboard nor used by the poller (#15).
 - The *Episodes*/*Seasons* checkboxes in the library list had no effect on save. They now stay in sync with the notification type checkboxes and no longer add a bogus `"on"` library.
 - Saved library channels could appear empty after a page reload and be overwritten by the next change.
@@ -18,6 +39,13 @@
 - Season and episode notifications were sent before Jellyfin had identified the files. They now wait for metadata (up to about 30 minutes), like movies and series.
 - Episodes that Jellyfin only lists as *missing*, and seasons without any available episode, are no longer announced.
 - The requester's avatar was missing on requests made directly in Seerr. The avatar of the mapped Discord user is now used.
+
+#### ⚡ Improvements
+- A poll without changes now needs one request instead of up to five. Older pages are only read when something changed, and at least once an hour.
+- The library list is cached for 15 minutes, waiting items are loaded together, and seasons without episodes are no longer checked on every poll.
+- On errors such as HTTP 503/429, the poller waits longer after each attempt and respects `Retry-After`.
+- Clearer log messages when the poller starts, stops or fails. The debug log shows API calls, items found and duration of every poll.
+- The shortest poll interval is now 30 seconds.
 
 ---
 
@@ -292,10 +320,32 @@ The browser now warns before navigating away from the dashboard when there are u
 ### 🚧 Unveröffentlicht
 
 #### ✨ Neu
-- Staffel- und Episoden-Meldungen des Jellyfin-Pollers zeigen jetzt Poster und Hintergrundbild der Serie, eine Beschreibung und einen *In Seerr ansehen*-Button.
 - Neues Questorr-Logo mit eigener Version für den dunklen und den hellen Modus, dazu passendes Icon und Standard-Avatar für den Bot. Ein in Discord bereits gesetzter Avatar wird nicht ersetzt.
 
+---
+
+### 🚨 v2.4.6
+
+> **Wichtiger Bugfix, bitte aktualisieren.** Seit v2.4.0 startete Questorr vor jeder
+> Abfrage einen kompletten Jellyfin-Bibliotheksscan (standardmäßig alle 2 Minuten).
+> Jellyfin bricht einen laufenden Scan ab, sobald ein neuer angefordert wird. Bei
+> größeren Bibliotheken wurden Scans deshalb nie fertig und konnten die CPU
+> dauerhaft zu 100 % auslasten.
+>
+> **Questorr startet keine Bibliotheksscans mehr.** Neue Dateien muss Jellyfin selbst
+> erfassen: über die Echtzeitüberwachung der Bibliotheken, einen geplanten Scan oder
+> eine Benachrichtigung durch Sonarr/Radarr. Wer sich auf die Scans von Questorr
+> verlassen hat, bekommt Meldungen sonst später oder gar nicht.
+
+#### ✨ Neu
+- Staffel- und Episoden-Meldungen des Jellyfin-Pollers zeigen jetzt Poster und Hintergrundbild der Serie, eine Beschreibung und einen *In Seerr ansehen*-Button.
+
 #### 🐛 Fixes
+- Automatische Jellyfin-Bibliotheksscans und die Einstellung `JELLYFIN_AUTO_REFRESH` entfernt. Ein vorhandener Wert wird ignoriert und aus der `config.json` gelöscht. Questorr liest jetzt nur noch aus Jellyfin, auch bei *Jetzt prüfen*.
+- Stoppen und Starten des Bots während der ersten Abfrage konnte einen zweiten Timer hinterlassen, der sich nicht mehr stoppen ließ. Abfragen und manuelle Prüfungen überschneiden sich nicht mehr.
+- Beim Stoppen des Bots enden jetzt auch die Health-Alarme sowie die täglichen und wöchentlichen Posts.
+- War Jellyfin beim allerersten Start nicht erreichbar, konnten vorhandene Inhalte danach als neu gemeldet werden. Questorr wartet jetzt, bis Jellyfin antwortet.
+- Inhalte, die kurz vor einem Neustart oder einem Jellyfin-Ausfall gefunden wurden, gehen nicht mehr verloren.
 - Die eigenen Channels für Episoden und Staffeln wurden weder vom Dashboard gespeichert noch vom Poller verwendet (#15).
 - Die Checkboxen *Episodes*/*Seasons* in der Bibliotheksliste hatten beim Speichern keine Wirkung. Sie sind jetzt mit den Benachrichtigungstypen synchron und legen keine falsche Bibliothek `"on"` mehr an.
 - Gespeicherte Bibliotheks-Channels konnten nach dem Neuladen leer erscheinen und bei der nächsten Änderung überschrieben werden.
@@ -303,6 +353,13 @@ The browser now warns before navigating away from the dashboard when there are u
 - Staffel- und Episoden-Meldungen kamen, bevor Jellyfin die Dateien erkannt hatte. Sie warten jetzt wie Filme und Serien auf Metadaten (bis zu etwa 30 Minuten).
 - Episoden, die Jellyfin nur als *fehlend* führt, und Staffeln ohne verfügbare Episode werden nicht mehr gemeldet.
 - Bei direkt in Seerr gestellten Anfragen fehlte das Bild des Anfragers. Jetzt wird der Avatar des zugeordneten Discord-Nutzers verwendet.
+
+#### ⚡ Verbesserungen
+- Eine Abfrage ohne Änderungen braucht nur noch eine Anfrage statt bis zu fünf. Ältere Seiten werden nur gelesen, wenn sich etwas geändert hat, mindestens aber einmal pro Stunde.
+- Die Bibliotheksliste wird 15 Minuten zwischengespeichert, wartende Inhalte werden gemeinsam geladen, und Staffeln ohne Folgen werden nicht mehr bei jeder Abfrage geprüft.
+- Bei Fehlern wie HTTP 503/429 wartet der Poller nach jedem Versuch länger und beachtet `Retry-After`.
+- Klarere Logmeldungen bei Start, Stopp und Fehlern des Pollers. Im Debug-Log stehen API-Aufrufe, gefundene Inhalte und Dauer jeder Abfrage.
+- Das kürzeste Abfrageintervall beträgt jetzt 30 Sekunden.
 
 ---
 

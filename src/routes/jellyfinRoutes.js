@@ -7,6 +7,7 @@ import { TIMEOUTS } from "../lib/constants.js";
 import { getPollerStatus, triggerManualPoll } from "../bot/jellyfinPoller.js";
 import logger from "../utils/logger.js";
 import { jellyfinAuthHeaders } from "../api/jellyfin.js";
+import { invalidateLibraryMap } from "../jellyfin/libraryResolver.js";
 
 const router = Router();
 
@@ -83,6 +84,7 @@ router.post("/jellyfin-libraries", authenticateToken, validateBody(jellyfinConne
     });
 
     const items = Array.isArray(response.data) ? response.data : (response.data.Items ?? []);
+    invalidateLibraryMap();
     const libraries = items.map((item) => ({
       id: item.ItemId || item.Id,
       name: item.Name,
@@ -96,7 +98,7 @@ router.post("/jellyfin-libraries", authenticateToken, validateBody(jellyfinConne
 
     res.json({ success: true, libraries });
   } catch (err) {
-    logger.error("[JELLYFIN LIBRARIES API] Error:", err);
+    logger.error(`[JELLYFIN LIBRARIES API] Error: ${err.message}`);
     res.status(500).json({ success: false, messageKey: "api.jellyfin_libraries_error", messageParams: { detail: err.message } });
   }
 });
@@ -146,6 +148,7 @@ router.get("/jellyfin/libraries", authenticateToken, async (req, res) => {
 
     const { fetchLibraries } = await import("../api/jellyfin.js");
     const libraries = await fetchLibraries(apiKey, baseUrl);
+    invalidateLibraryMap();
 
     res.json({
       success: true,

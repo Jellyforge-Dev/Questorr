@@ -8,7 +8,7 @@
 
   **Um bot do Discord auto-hospedado que conecta Jellyfin e Seerr — com notificações inteligentes, roteamento automático de canais e um dashboard web completo.**
 
-  [![Version](https://img.shields.io/badge/version-2.4.5-brightgreen)](https://github.com/Jellyforge-Dev/Questorr/releases)
+  [![Version](https://img.shields.io/badge/version-2.4.6-brightgreen)](https://github.com/Jellyforge-Dev/Questorr/releases)
   [![Docker](https://img.shields.io/badge/Docker-jellyforge%2Fquestorr-blue?logo=docker)](https://hub.docker.com/r/jellyforge/questorr)
   [![License](https://img.shields.io/badge/License-AGPL--3.0-blue)](LICENSE)
   [![Discord](https://img.shields.io/badge/Discord-Entrar-5865F2?logo=discord&logoColor=white)](https://discord.gg/rXANrXJqVf)
@@ -146,7 +146,7 @@ Configurações de encaminhamento do proxy reverso: Esquema: `http` · Host / Fo
 |---|---|
 | `latest` | Última versão estável |
 | `dev` | Build de desenvolvimento (pode ser instável) |
-| ex.: `2.4.5` | Versão específica fixada — veja [Releases](https://github.com/Jellyforge-Dev/Questorr/releases) para todas as tags |
+| ex.: `2.4.6` | Versão específica fixada — veja [Releases](https://github.com/Jellyforge-Dev/Questorr/releases) para todas as tags |
 
 ### Manual (Desenvolvimento)
 
@@ -392,6 +392,11 @@ Tem uma ideia? [Abra uma solicitação de funcionalidade](https://github.com/Jel
 > e pular Seerr/Radarr/Sonarr completamente** se tudo que você quer é que
 > o Discord anuncie conteúdo novo da biblioteca, sem nenhum fluxo de
 > solicitação/aprovação.
+
+> ⚠️ **O Questorr apenas lê dados do Jellyfin e nunca inicia varreduras da
+> biblioteca** (desde a v2.4.6). O próprio Jellyfin precisa detectar os arquivos
+> novos: ative o monitoramento em tempo real das bibliotecas, agende uma varredura
+> ou deixe o Sonarr/Radarr avisar o Jellyfin (*Settings → Connect*).
 
 </details>
 

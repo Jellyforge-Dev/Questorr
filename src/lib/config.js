@@ -167,11 +167,6 @@ export const configTemplate = {
   // Set to 0 to disable the filter entirely (legacy/power-user mode — DO NOT do this casually
   // as it allows the "Jetzt prüfen" button to notify the entire library).
   JELLYFIN_RECENT_ADDED_DAYS: "7",
-  // Round 11: When "true", Questorr triggers Jellyfin's built-in library scan (POST /Library/Refresh)
-  // before each poll cycle. This ensures newly added filesystem content is indexed by Jellyfin
-  // before Questorr queries for recent items — eliminating detection latency without needing
-  // the Jellyfin webhook plugin. Throttled to once per 60 seconds. Set to "false" to disable.
-  JELLYFIN_AUTO_REFRESH: "true",
   // Buttons shown in automatic Jellyfin poller notifications (fallback to global EMBED_SHOW_BUTTON_*)
   JELLYFIN_POLLER_SHOW_BUTTON_WATCH: "true",
   JELLYFIN_POLLER_SHOW_BUTTON_IMDB: "true",

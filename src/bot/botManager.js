@@ -13,9 +13,11 @@ import { registerInteractions } from "./interactions.js";
 import { stopCleanupAdvisor } from "./cleanupAdvisor.js";
 import { startJellyfinPoller, stopJellyfinPoller } from "./jellyfinPoller.js";
 import { startSeerrStatusPoller, stopSeerrStatusPoller } from "./seerrStatusPoller.js";
-import { startHealthAlertPoller } from "./healthAlertPoller.js";
+import { startHealthAlertPoller, stopHealthAlertPoller } from "./healthAlertPoller.js";
 import { stopSubscriptionPoller } from "./subscriptionPoller.js";
 import { stopWeeklyDigest } from "./weeklyDigest.js";
+import { stopWeeklyRecommendation } from "./weeklyRecommendation.js";
+import { stopDailyPicks } from "./dailyPick.js";
 import { rescheduleTimedJobs } from "./jobScheduler.js";
 import { loadConfigToEnv } from "../utils/configFile.js";
 import logger from "../utils/logger.js";
@@ -200,8 +202,8 @@ export async function startBot() {
 
 /**
  * Mirror of startBot(): tears down every background timer/poller it started
- * (Jellyfin poller, Seerr status poller, cleanup advisor, subscription
- * poller, weekly digest) before destroying the Discord client. Without this,
+ * (Jellyfin poller, Seerr status poller, health alerts, cleanup advisor,
+ * subscription poller, daily and weekly posts) before destroying the Discord client. Without this,
  * stopping the bot only disconnected the Discord client — the scheduled jobs
  * kept firing in the background with botState.discordClient already null.
  */
@@ -211,6 +213,9 @@ export async function stopBot() {
   stopCleanupAdvisor();
   stopSubscriptionPoller();
   stopWeeklyDigest();
+  stopWeeklyRecommendation();
+  stopDailyPicks();
+  stopHealthAlertPoller();
   if (botState.discordClient) {
     await botState.discordClient.destroy();
   }

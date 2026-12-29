@@ -287,9 +287,21 @@ polls Seerr and DMs the requester on pending → approved/declined transitions.
 
 ### 📡 Jellyfin poller
 Detects newly added Jellyfin content **without** the Jellyfin webhook plugin. It
-polls every `JELLYFIN_POLL_INTERVAL_SECONDS`, optionally triggers a library scan
-first (`JELLYFIN_AUTO_REFRESH`), and only notifies items added within the last
-`JELLYFIN_RECENT_ADDED_DAYS` days.
+polls every `JELLYFIN_POLL_INTERVAL_SECONDS` and only notifies items added within
+the last `JELLYFIN_RECENT_ADDED_DAYS` days.
+
+> ⚠️ **Questorr only reads from Jellyfin and never starts library scans** (since
+> v2.4.6). This also applies to *Poll now*, which only looks at what Jellyfin
+> already knows. Jellyfin has to pick up new files itself: enable real-time
+> monitoring for your libraries, schedule a scan, or let Sonarr/Radarr notify
+> Jellyfin (*Settings → Connect*). The former `JELLYFIN_AUTO_REFRESH` setting was
+> removed. An existing value is ignored and deleted from `config.json`.
+
+If Jellyfin is unreachable or overloaded (e.g. HTTP 503/429), the poller waits
+longer after each failed attempt (up to 10 minutes, or as long as `Retry-After`
+asks for). Items that were already found stay queued and are announced later.
+With `LOG_LEVEL=debug`, every poll logs its number of API calls, the items found
+and its duration.
 
 ### 🧩 Embeddable status widget
 An HTML widget (for Homarr / Homepage / Organizr) showing bot status, statistics
@@ -396,8 +408,7 @@ important ones for you.
 ### Jellyfin poller (newly-added detection)
 | Setting | Default | Meaning |
 |---|---|---|
-| `JELLYFIN_POLL_INTERVAL_SECONDS` | `"120"` | How often to check Jellyfin for new items. `0` disables polling. |
-| `JELLYFIN_AUTO_REFRESH` | `"true"` | Trigger a Jellyfin library scan before each poll (throttled to once/60 s). |
+| `JELLYFIN_POLL_INTERVAL_SECONDS` | `"120"` | How often to check Jellyfin for new items (minimum 30). `0` disables polling. |
 | `JELLYFIN_RECENT_ADDED_DAYS` | `"7"` | Only notify items added within the last N days. `0` disables the filter (power-user; lets a manual scan spam your whole library). |
 | `JELLYFIN_RETRY_DELAY_SECONDS` | `"30"` | Delay before retrying a `MEDIA_AVAILABLE` event. `0` = off. |
 | `JELLYFIN_POLLER_METADATA_DELAY_SECONDS` | `"60"` | Wait this long for a TMDB ID before notifying. `0` = send immediately. |

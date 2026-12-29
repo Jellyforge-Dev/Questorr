@@ -15,6 +15,46 @@ export function jellyfinAuthHeaders(apiKey) {
   return { Authorization: `MediaBrowser Token="${apiKey}"` };
 }
 
+let requestCount = 0;
+const failedRequests = new WeakSet(); // tells request errors from bugs in our own code
+
+/** Number of requests sent to Jellyfin since startup (for the poller's debug log). */
+export function getJellyfinRequestCount() {
+  return requestCount;
+}
+
+// Every request in this module goes through here. Questorr only ever reads from
+// Jellyfin: keeping the library up to date is Jellyfin's own job.
+async function jellyfinGet(url, config) {
+  requestCount++;
+  try {
+    return await axios.get(url, config);
+  } catch (err) {
+    failedRequests.add(err);
+    throw err;
+  }
+}
+
+/** Jellyfin is temporarily unreachable or overloaded: try again later. */
+export class JellyfinUnavailableError extends Error {
+  constructor(cause) {
+    const status = cause?.response?.status;
+    super(status ? `HTTP ${status}` : cause?.code || cause?.message || "network error");
+    this.name = "JellyfinUnavailableError";
+    const retryAfter = cause?.response?.headers?.["retry-after"];
+    const seconds = Number(retryAfter);
+    this.retryAfterMs = !retryAfter ? 0
+      : Number.isFinite(seconds) ? seconds * 1000
+      : Math.max(0, Date.parse(retryAfter) - Date.now()) || 0;
+  }
+}
+
+function classifyError(err) {
+  if (!failedRequests.has(err)) return err;
+  const status = err?.response?.status;
+  return !status || [429, 502, 503, 504].includes(status) ? new JellyfinUnavailableError(err) : err;
+}
+
 /**
  * Fetch all libraries from Jellyfin
  * @param {string} apiKey - Jellyfin API key
@@ -28,7 +68,7 @@ export async function fetchLibraries(apiKey, baseUrl) {
     safeBase.pathname = basePathNoSlash + "/Library/VirtualFolders";
     const url = safeBase.href;
     const response = await withRetry(
-      () => axios.get(url, {
+      () => jellyfinGet(url, {
         headers: jellyfinAuthHeaders(apiKey),
         timeout: 5000,
       }),
@@ -48,7 +88,7 @@ export async function fetchLibraries(apiKey, baseUrl) {
         const itemsUrlObj = new URL(baseUrl);
         itemsUrlObj.pathname = basePathNoSlash + "/Items";
         const itemsUrl = itemsUrlObj.href;
-        const itemsResponse = await axios.get(itemsUrl, {
+        const itemsResponse = await jellyfinGet(itemsUrl, {
           headers: jellyfinAuthHeaders(apiKey),
           params: {
             Ids: vf.ItemId,
@@ -101,11 +141,8 @@ export async function fetchLibraries(apiKey, baseUrl) {
 
     return libraries;
   } catch (err) {
-    logger.error(
-      "Failed to fetch libraries from Jellyfin:",
-      err?.message || err
-    );
-    throw err;
+    logger.error(`Failed to fetch libraries from Jellyfin: ${err?.message || err}`);
+    throw classifyError(err);
   }
 }
 
@@ -124,7 +161,7 @@ export async function findItemByTmdbId(tmdbId, mediaType, apiKey, baseUrl) {
     safeBase.pathname = safeBase.pathname.replace(/\/$/, "") + "/Items";
     const url = safeBase.href;
     const response = await withRetry(
-      () => axios.get(url, {
+      () => jellyfinGet(url, {
         headers: jellyfinAuthHeaders(apiKey),
         params: {
           Recursive: true,
@@ -183,7 +220,7 @@ export async function searchJellyfinByName(query, apiKey, baseUrl, limit = 25, m
     const safeBase = new URL(baseUrl);
     safeBase.pathname = safeBase.pathname.replace(/\/$/, "") + "/Items";
     const response = await withRetry(
-      () => axios.get(safeBase.href, {
+      () => jellyfinGet(safeBase.href, {
         headers: jellyfinAuthHeaders(apiKey),
         params: {
           SearchTerm: query,
@@ -229,7 +266,7 @@ export async function countSeriesSeasonsInJellyfin(tmdbId, apiKey, baseUrl) {
     if (!seriesId) return null;
     const base = baseUrl.replace(/\/$/, "");
     const res = await withRetry(
-      () => axios.get(`${base}/Items`, {
+      () => jellyfinGet(`${base}/Items`, {
         headers: jellyfinAuthHeaders(apiKey),
         params: { ParentId: seriesId, IncludeItemTypes: "Season", Fields: "IndexNumber", Limit: 100 },
         timeout: 8000,
@@ -267,7 +304,7 @@ export async function findLibraryByAncestors(
       ""
     )}/Items/${itemId}/Ancestors`;
 
-    const response = await axios.get(ancestorsUrl, {
+    const response = await jellyfinGet(ancestorsUrl, {
       headers: jellyfinAuthHeaders(apiKey),
       timeout: 5000,
     });
@@ -346,7 +383,7 @@ export async function findLibraryByAncestors(
 
         try {
           const libItemsUrl = `${baseUrl.replace(/\/$/, "")}/Items`;
-          const libResponse = await axios.get(libItemsUrl, {
+          const libResponse = await jellyfinGet(libItemsUrl, {
             headers: jellyfinAuthHeaders(apiKey),
             params: {
               ParentId: library.ItemId,
@@ -369,10 +406,9 @@ export async function findLibraryByAncestors(
     logger.warn(`Could not determine library for item ${itemId}`);
     return null;
   } catch (err) {
-    logger.error(
-      `Failed to find library by ancestors for item ${itemId}:`,
-      err?.message || err
-    );
+    const classified = classifyError(err);
+    if (classified instanceof JellyfinUnavailableError) throw classified;
+    logger.error(`Failed to find library by ancestors for item ${itemId}: ${err?.message || err}`);
     return null;
   }
 }
@@ -403,7 +439,7 @@ export async function findLibraryId(
 
     // Use the /Items endpoint without userId to avoid 400 errors
     const url = `${baseUrl.replace(/\/$/, "")}/Items`;
-    const response = await axios.get(url, {
+    const response = await jellyfinGet(url, {
       headers: jellyfinAuthHeaders(apiKey),
       params: {
         Ids: itemId,
@@ -476,7 +512,7 @@ export async function findLibraryId(
       logger.info(`   Checking if any library is a child of this folder...`);
       for (const [collectionId, library] of libraryMap.entries()) {
         try {
-          const libResponse = await axios.get(url, {
+          const libResponse = await jellyfinGet(url, {
             headers: jellyfinAuthHeaders(apiKey),
             params: { Ids: library.ItemId, Fields: "ParentId" },
             timeout: 5000,
@@ -537,7 +573,7 @@ export async function fetchLatestAdditions(apiKey, baseUrl, limit = 10, type = "
       type === "movie"  ? "Movie" :
       type === "series" ? "Series" :
       "Movie,Series,Season,Episode";
-    const response = await axios.get(`${base}/Items`, {
+    const response = await jellyfinGet(`${base}/Items`, {
       headers: jellyfinAuthHeaders(apiKey),
       params: {
         SortBy: "DateCreated",
@@ -564,36 +600,66 @@ export async function fetchLatestAdditions(apiKey, baseUrl, limit = 10, type = "
  * Calls onBatch(items) for each page so the caller can record IDs incrementally.
  * Returns total number of items fetched.
  */
-export async function seedAllItemIds(apiKey, baseUrl, onBatch) {
+export async function seedAllItemIds(apiKey, baseUrl, onBatch, { shouldStop = () => false } = {}) {
   const base = baseUrl.replace(/\/$/, "");
   const batchSize = 500;
-  let startIndex = 0;
   let totalFetched = 0;
 
   while (true) {
-    const response = await axios.get(`${base}/Items`, {
-      headers: jellyfinAuthHeaders(apiKey),
-      params: {
-        Recursive: true,
-        IncludeItemTypes: "Movie,Series,Season,Episode",
-        ExcludeLocationTypes: "Virtual",
-        Fields: "Id",
-        StartIndex: startIndex,
-        Limit: batchSize,
-        SortBy: "DateCreated",
-        SortOrder: "Descending",
-      },
-      timeout: 20000,
-    });
+    let response;
+    try {
+      response = await jellyfinGet(`${base}/Items`, {
+        headers: jellyfinAuthHeaders(apiKey),
+        params: {
+          Recursive: true,
+          IncludeItemTypes: "Movie,Series,Season,Episode",
+          ExcludeLocationTypes: "Virtual",
+          Fields: "Id",
+          StartIndex: totalFetched,
+          Limit: batchSize,
+          SortBy: "DateCreated",
+          SortOrder: "Descending",
+        },
+        timeout: 60000,
+      });
+    } catch (err) {
+      throw classifyError(err);
+    }
+    if (shouldStop()) break;
     const items = response.data?.Items || [];
     const total = response.data?.TotalRecordCount ?? Infinity;
     if (items.length === 0) break;
     onBatch(items);
     totalFetched += items.length;
     if (totalFetched >= total || items.length < batchSize) break;
-    startIndex += batchSize;
   }
   return totalFetched;
+}
+
+/**
+ * Fetch one page of items, newest first. Throws on failure.
+ * @returns {Promise<{ items: Array, total: number|undefined }>}
+ */
+export async function fetchNewestItems(apiKey, baseUrl, { startIndex = 0, limit = 200 } = {}) {
+  try {
+    const response = await jellyfinGet(`${baseUrl.replace(/\/$/, "")}/Items`, {
+      headers: jellyfinAuthHeaders(apiKey),
+      params: {
+        Recursive: true,
+        IncludeItemTypes: "Movie,Series,Season,Episode",
+        ExcludeLocationTypes: "Virtual", // missing episodes; API keys get them by default
+        Fields: "ProviderIds,Overview,Genres,ProductionYear,CommunityRating,DateCreated,SeriesName,ParentIndexNumber,IndexNumber",
+        SortBy: "DateCreated",
+        SortOrder: "Descending",
+        StartIndex: startIndex,
+        Limit: limit,
+      },
+      timeout: 15000,
+    });
+    return { items: response.data?.Items || [], total: response.data?.TotalRecordCount };
+  } catch (err) {
+    throw classifyError(err);
+  }
 }
 
 /**
@@ -617,33 +683,16 @@ export async function seedAllItemIds(apiKey, baseUrl, onBatch) {
 export async function fetchItemsAddedSince(apiKey, baseUrl, opts = {}) {
   const { maxPages = 1, pageSize = 200 } = opts;
   try {
-    const base = baseUrl.replace(/\/$/, "");
     const all = [];
     for (let page = 0; page < maxPages; page++) {
-      const response = await axios.get(`${base}/Items`, {
-        headers: jellyfinAuthHeaders(apiKey),
-        params: {
-          Recursive: true,
-          IncludeItemTypes: "Movie,Series,Season,Episode",
-          ExcludeLocationTypes: "Virtual", // missing episodes; API keys get them by default
-          Fields: "ProviderIds,Overview,Genres,ProductionYear,CommunityRating,DateCreated,SeriesName,ParentIndexNumber,IndexNumber",
-          SortBy: "DateCreated",
-          SortOrder: "Descending",
-          StartIndex: page * pageSize,
-          Limit: pageSize,
-        },
-        timeout: 15000,
-      });
-      const pageItems = response.data?.Items || [];
-      all.push(...pageItems);
+      const { items } = await fetchNewestItems(apiKey, baseUrl, { startIndex: page * pageSize, limit: pageSize });
+      all.push(...items);
       // End of library reached — Jellyfin returned fewer items than we asked for.
-      if (pageItems.length < pageSize) break;
+      if (items.length < pageSize) break;
     }
     return all;
   } catch (err) {
-    const status = err?.response?.status;
-    const msg = err?.message || String(err);
-    logger.error(`Failed to fetch recent items from Jellyfin: ${status ? `HTTP ${status} — ` : ""}${msg}`);
+    logger.error(`Failed to fetch recent items from Jellyfin: ${err?.message || err}`);
     return [];
   }
 }
@@ -683,7 +732,7 @@ export async function scanAllItemsForUnseen(apiKey, baseUrl, seenIds, maxNew = 5
   outer: while (true) {
     let response;
     try {
-      response = await axios.get(`${base}/Items`, {
+      response = await jellyfinGet(`${base}/Items`, {
         headers: jellyfinAuthHeaders(apiKey),
         params: {
           Recursive: true,
@@ -698,9 +747,9 @@ export async function scanAllItemsForUnseen(apiKey, baseUrl, seenIds, maxNew = 5
         timeout: 30000,
       });
     } catch (err) {
-      logger.error(`[Jellyfin] scanAllItemsForUnseen page ${startIndex} failed: ${err?.message || err}`);
-      break;
+      throw classifyError(err);
     }
+    if (opts.shouldStop?.()) break;
 
     const pageItems = response.data?.Items || [];
     const total = response.data?.TotalRecordCount ?? Infinity;
@@ -741,28 +790,41 @@ export async function scanAllItemsForUnseen(apiKey, baseUrl, seenIds, maxNew = 5
   return { newItems, totalScanned, hitCap, hitDateCutoff };
 }
 
+const DETAIL_FIELDS = "ProviderIds,Overview,Genres,ProductionYear,CommunityRating,DateCreated,SeriesName,ParentIndexNumber,IndexNumber,Path";
+const IDS_PER_REQUEST = 50;
+
 /**
- * Fetch one item via the /Items list. GET /Items/{id} needs a user and always
- * fails with a plain API key.
+ * Fetch items by id via the /Items list. GET /Items/{id} needs a user and always
+ * fails with a plain API key. Ids Jellyfin no longer knows are missing from the
+ * result. Throws when a request fails, so "gone" and "unreachable" stay distinct.
+ * @returns {Promise<Array>}
  */
-async function fetchItemById(itemId, fields, apiKey, baseUrl, timeout) {
-  const response = await axios.get(`${baseUrl.replace(/\/$/, "")}/Items`, {
-    headers: jellyfinAuthHeaders(apiKey),
-    params: { Ids: itemId, Fields: fields },
-    timeout,
-  });
-  return response.data?.Items?.[0] || null;
+export async function fetchItemsByIds(ids, apiKey, baseUrl, { fields = DETAIL_FIELDS, timeout = 10000 } = {}) {
+  const items = [];
+  for (let i = 0; i < ids.length; i += IDS_PER_REQUEST) {
+    try {
+      const response = await jellyfinGet(`${baseUrl.replace(/\/$/, "")}/Items`, {
+        headers: jellyfinAuthHeaders(apiKey),
+        params: { Ids: ids.slice(i, i + IDS_PER_REQUEST).join(","), Fields: fields },
+        timeout,
+      });
+      items.push(...(response.data?.Items || []));
+    } catch (err) {
+      throw classifyError(err);
+    }
+  }
+  return items;
 }
 
 /**
  * Whether a season contains at least one episode with a file. Jellyfin also
  * creates seasons that only consist of missing episodes. Returns true when this
- * cannot be determined, so a failed lookup never holds back a notification.
+ * cannot be determined; throws JellyfinUnavailableError when it can be retried.
  */
 export async function seasonHasEpisodes(season, apiKey, baseUrl) {
   if (!season.SeriesId || season.IndexNumber == null) return true;
   try {
-    const response = await axios.get(`${baseUrl.replace(/\/$/, "")}/Items`, {
+    const response = await jellyfinGet(`${baseUrl.replace(/\/$/, "")}/Items`, {
       headers: jellyfinAuthHeaders(apiKey),
       params: {
         ParentId: season.SeriesId,
@@ -776,33 +838,10 @@ export async function seasonHasEpisodes(season, apiKey, baseUrl) {
     });
     return (response.data?.Items || []).length > 0;
   } catch (err) {
+    const classified = classifyError(err);
+    if (classified instanceof JellyfinUnavailableError) throw classified;
     logger.warn(`[Jellyfin] Episode check for season ${season.Id} failed: ${err?.message || err}`);
     return true;
-  }
-}
-
-/**
- * Fetch detailed information about a specific item
- * @param {string} itemId - Jellyfin item ID
- * @param {string} apiKey - Jellyfin API key
- * @param {string} baseUrl - Jellyfin base URL
- * @returns {Promise<Object|null>} Item details or null if failed
- */
-export async function fetchItemDetails(itemId, apiKey, baseUrl) {
-  try {
-    return await fetchItemById(
-      itemId,
-      "ProviderIds,Overview,Genres,ProductionYear,CommunityRating,DateCreated,SeriesName,ParentIndexNumber,IndexNumber,Path",
-      apiKey,
-      baseUrl,
-      5000
-    );
-  } catch (err) {
-    logger.warn(
-      `Failed to fetch item details for ${itemId}:`,
-      err?.message || err
-    );
-    return null;
   }
 }
 
@@ -816,7 +855,7 @@ export async function fetchItemDetails(itemId, apiKey, baseUrl) {
  *     download workflow)
  * The item's Path then matches against SEERR_ROOT_FOLDER_CHANNELS directly.
  *
- * Lightweight version of fetchItemDetails — requests only the Path field.
+ * Lightweight version of fetchItemsByIds — requests only the Path field.
  *
  * @param {string} itemId
  * @param {string} apiKey
@@ -826,7 +865,7 @@ export async function fetchItemDetails(itemId, apiKey, baseUrl) {
 export async function fetchItemPath(itemId, apiKey, baseUrl) {
   if (!itemId || !apiKey || !baseUrl) return null;
   try {
-    const item = await fetchItemById(itemId, "Path", apiKey, baseUrl, 10000);
+    const [item] = await fetchItemsByIds([itemId], apiKey, baseUrl, { fields: "Path" });
     return item?.Path || null;
   } catch (err) {
     logger.warn(`[Jellyfin] fetchItemPath(${itemId}) failed: ${err?.message || err}`);
@@ -845,7 +884,7 @@ export async function fetchRandomJellyfinItem(apiKey, baseUrl, type = "Movie") {
   try {
     const base = baseUrl.replace(/\/$/, "");
     const response = await withRetry(
-      () => axios.get(`${base}/Items`, {
+      () => jellyfinGet(`${base}/Items`, {
         headers: jellyfinAuthHeaders(apiKey),
         params: {
           Recursive: true,
@@ -881,7 +920,7 @@ export async function findJellyfinItemByTmdbId(tmdbId, mediaType, title, apiKey,
     const base = baseUrl.replace(/\/$/, "");
     const itemType = mediaType === "movie" ? "Movie" : "Series";
     const res = await withRetry(
-      () => axios.get(`${base}/Items`, {
+      () => jellyfinGet(`${base}/Items`, {
         headers: jellyfinAuthHeaders(apiKey),
         params: {
           Recursive: true,
@@ -923,7 +962,7 @@ export async function fetchUserRecentlyPlayed(jellyfinUserId, apiKey, baseUrl, l
     const safeBase = new URL(baseUrl);
     safeBase.pathname = safeBase.pathname.replace(/\/$/, "") + `/Users/${jellyfinUserId}/Items`;
     const response = await withRetry(
-      () => axios.get(safeBase.href, {
+      () => jellyfinGet(safeBase.href, {
         headers: jellyfinAuthHeaders(apiKey),
         params: {
           Recursive: true,
@@ -970,7 +1009,7 @@ export async function fetchUserRecentlyPlayedSeriesViaEpisodes(jellyfinUserId, a
 
     // Step 1: get recently played episodes
     const epResponse = await withRetry(
-      () => axios.get(`${basePath}/Users/${jellyfinUserId}/Items`, {
+      () => jellyfinGet(`${basePath}/Users/${jellyfinUserId}/Items`, {
         headers: jellyfinAuthHeaders(apiKey),
         params: {
           Recursive: true,
@@ -1003,7 +1042,7 @@ export async function fetchUserRecentlyPlayedSeriesViaEpisodes(jellyfinUserId, a
 
     // Step 3: batch-fetch Series items to get ProviderIds
     const seriesResponse = await withRetry(
-      () => axios.get(`${basePath}/Items`, {
+      () => jellyfinGet(`${basePath}/Items`, {
         headers: jellyfinAuthHeaders(apiKey),
         params: {
           Ids: seriesIds.join(","),
@@ -1093,7 +1132,7 @@ export async function fetchUnwatchedAggregateItems(apiKey, baseUrl, opts = {}) {
   while (allItems.length < maxTotal) {
     let response;
     try {
-      response = await axios.get(safeBase.href, {
+      response = await jellyfinGet(safeBase.href, {
         headers: jellyfinAuthHeaders(apiKey),
         params: {
           Recursive: true,
@@ -1160,7 +1199,7 @@ export async function fetchLibrarySummary(apiKey, baseUrl) {
     // identified as type "Movie" — confirmed on a production instance where
     // /Items reported 1457 movies while /Items/Counts, the Jellyfin dashboard,
     // and Radarr all agreed on ~2089.
-    const countsResponse = await axios.get(countsUrl.href, {
+    const countsResponse = await jellyfinGet(countsUrl.href, {
       headers: noCacheHeaders,
       params: { _t: cacheBuster },
       timeout: 15000,
@@ -1173,7 +1212,7 @@ export async function fetchLibrarySummary(apiKey, baseUrl) {
     // items for these — do it in one bounded call (Jellyfin libraries above
     // ~10k items are rare). Cache-busting param ensures recently-added items
     // are reflected once Jellyfin has scanned them.
-    const aggResponse = await axios.get(rootUrl.href, {
+    const aggResponse = await jellyfinGet(rootUrl.href, {
       headers: noCacheHeaders,
       params: {
         Recursive: true,

@@ -8,7 +8,7 @@
 
   **A self-hosted Discord bot that bridges Jellyfin and Seerr — with smart notifications, automatic channel routing, and a fully featured web dashboard.**
 
-  [![Version](https://img.shields.io/badge/version-2.4.5-brightgreen)](https://github.com/Jellyforge-Dev/Questorr/releases)
+  [![Version](https://img.shields.io/badge/version-2.4.6-brightgreen)](https://github.com/Jellyforge-Dev/Questorr/releases)
   [![Docker](https://img.shields.io/badge/Docker-jellyforge%2Fquestorr-blue?logo=docker)](https://hub.docker.com/r/jellyforge/questorr)
   [![License](https://img.shields.io/badge/License-AGPL--3.0-blue)](LICENSE)
   [![Discord](https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white)](https://discord.gg/rXANrXJqVf)
@@ -146,7 +146,7 @@ Reverse proxy forward settings: Scheme: `http` · Host / Forward hostname: `ques
 |---|---|
 | `latest` | Latest stable release |
 | `dev` | Development build (may be unstable) |
-| e.g. `2.4.5` | Specific pinned version — see [Releases](https://github.com/Jellyforge-Dev/Questorr/releases) for all tags |
+| e.g. `2.4.6` | Specific pinned version — see [Releases](https://github.com/Jellyforge-Dev/Questorr/releases) for all tags |
 
 ### Manual (Development)
 
@@ -385,6 +385,11 @@ Got an idea? [Open a feature request](https://github.com/Jellyforge-Dev/Questorr
 > to the channel matching that library. **You can configure only this step
 > and skip Seerr/Radarr/Sonarr entirely** if all you want is Discord
 > announcing new library content, with no request/approval workflow at all.
+
+> ⚠️ **Questorr only reads from Jellyfin and never starts library scans** (since
+> v2.4.6). Jellyfin has to pick up new files itself: enable real-time monitoring
+> for your libraries, schedule a scan, or let Sonarr/Radarr notify Jellyfin
+> (*Settings → Connect*).
 
 </details>
 

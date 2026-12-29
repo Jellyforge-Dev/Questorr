@@ -586,8 +586,9 @@ async function resolveChannelViaJellyfin(tmdbId, mediaType) {
       return null;
     }
 
-    const { fetchLibraries, findLibraryByAncestors } = await import("./src/api/jellyfin.js");
-    const libraries = await fetchLibraries(apiKey, baseUrl);
+    const { findLibraryByAncestors } = await import("./src/api/jellyfin.js");
+    const { fetchLibraryMap } = await import("./src/jellyfin/libraryResolver.js");
+    const { libraries } = await fetchLibraryMap();
     if (!libraries || libraries.length === 0) return null;
 
     logger.info(`[SEERR WEBHOOK] Libraries: ${libraries.map(l => `${l.Name}(${l.ItemId})`).join(", ")}`);

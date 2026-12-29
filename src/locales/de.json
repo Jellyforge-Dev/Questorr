@@ -359,7 +359,7 @@
     "daily_rec_interval_help": "Intervall in Minuten (Standard: 1440 = 24h)",
     "daily_rec_test": "Empfehlung testen",
     "jellyfin_autodetect_title": "🔍 Automatische Erkennung neuer Inhalte",
-    "jellyfin_autodetect_desc": "Questorr prüft selbstständig in regelmäßigen Abständen, ob neue Filme oder Serien zu Jellyfin hinzugefügt wurden – auch wenn sie <strong>nicht</strong> über Seerr angefragt wurden. Beim ersten Start werden alle vorhandenen Inhalte still erfasst; Benachrichtigungen werden nur für danach hinzugefügte Inhalte gesendet.",
+    "jellyfin_autodetect_desc": "Questorr prüft selbstständig in regelmäßigen Abständen, ob neue Filme oder Serien zu Jellyfin hinzugefügt wurden – auch wenn sie <strong>nicht</strong> über Seerr angefragt wurden. Beim ersten Start werden alle vorhandenen Inhalte still erfasst; Benachrichtigungen werden nur für danach hinzugefügte Inhalte gesendet. Questorr liest nur aus Jellyfin und startet keine Bibliotheksscans. Neue Dateien muss Jellyfin selbst erfassen (Echtzeitüberwachung oder geplanter Scan).",
     "jellyfin_autodetect_interval_label": "Prüf-Intervall (Sekunden)",
     "jellyfin_autodetect_interval_help": "Wie oft Jellyfin auf neue Inhalte geprüft wird. Standard: 300 (= 5 Minuten). <strong>0 = deaktiviert.</strong>",
     "jellyfin_autodetect_types_label": "Benachrichtigungstypen",

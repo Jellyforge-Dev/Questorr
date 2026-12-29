@@ -352,7 +352,7 @@ export function migrateNotifyOnAvailable(config) {
 /**
  * Removes config keys left behind by features that have since been removed.
  * updateConfig() merges rather than replaces, so a key written while a
- * feature existed (Streamystats integration, the old private-message-mode
+ * feature existed (automatic Jellyfin library scans, Streamystats integration, the old private-message-mode
  * toggle, webhook debounce, the never-wired per-field embed show/colour
  * toggles) never gets cleaned up on its own once the feature — and its
  * configTemplate entry — is deleted.
@@ -377,6 +377,7 @@ export function stripOrphanedConfigKeys(config) {
     "EMBED_COLOR_EPISODE_SINGLE",
     "EMBED_COLOR_EPISODE_FEW",
     "EMBED_COLOR_EPISODE_MANY",
+    "JELLYFIN_AUTO_REFRESH",
   ];
   let removed = false;
   for (const key of orphanedKeys) {

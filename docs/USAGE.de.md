@@ -297,9 +297,22 @@ ausstehend → genehmigt/abgelehnt.
 
 ### 📡 Jellyfin-Poller
 Erkennt neu hinzugefügte Jellyfin-Inhalte **ohne** das Jellyfin-Webhook-Plugin.
-Pollt alle `JELLYFIN_POLL_INTERVAL_SECONDS`, stößt optional vorher einen
-Bibliotheks-Scan an (`JELLYFIN_AUTO_REFRESH`) und benachrichtigt nur Inhalte, die
-in den letzten `JELLYFIN_RECENT_ADDED_DAYS` Tagen hinzukamen.
+Pollt alle `JELLYFIN_POLL_INTERVAL_SECONDS` und benachrichtigt nur Inhalte, die in
+den letzten `JELLYFIN_RECENT_ADDED_DAYS` Tagen hinzukamen.
+
+> ⚠️ **Questorr liest nur aus Jellyfin und startet keine Bibliotheksscans** (seit
+> v2.4.6). Das gilt auch für *Jetzt prüfen*: Dabei wird nur abgefragt, was Jellyfin
+> bereits kennt. Neue Dateien muss Jellyfin selbst erfassen: über die
+> Echtzeitüberwachung der Bibliotheken, einen geplanten Scan oder eine
+> Benachrichtigung durch Sonarr/Radarr (*Settings → Connect*). Die frühere
+> Einstellung `JELLYFIN_AUTO_REFRESH` wurde entfernt. Ein vorhandener Wert wird
+> ignoriert und aus der `config.json` gelöscht.
+
+Ist Jellyfin nicht erreichbar oder überlastet (z. B. HTTP 503/429), wartet der
+Poller nach jedem Fehlversuch länger (bis zu 10 Minuten oder so lange, wie
+`Retry-After` es verlangt). Bereits gefundene Inhalte bleiben in der Warteschlange
+und werden später gemeldet. Mit `LOG_LEVEL=debug` protokolliert jeder Poll die
+Anzahl der API-Aufrufe, die gefundenen Inhalte und seine Dauer.
 
 ### 🧩 Einbettbares Status-Widget
 Ein HTML-Widget (für Homarr / Homepage / Organizr) mit Bot-Status, Statistiken und
@@ -407,8 +420,7 @@ der Dashboard-Assistent setzt die wichtigen für dich.
 ### Jellyfin-Poller (Neuzugang-Erkennung)
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
-| `JELLYFIN_POLL_INTERVAL_SECONDS` | `"120"` | Wie oft Jellyfin auf Neuzugänge geprüft wird. `0` schaltet Polling aus. |
-| `JELLYFIN_AUTO_REFRESH` | `"true"` | Vor jedem Poll einen Jellyfin-Scan anstoßen (gedrosselt auf 1×/60 s). |
+| `JELLYFIN_POLL_INTERVAL_SECONDS` | `"120"` | Wie oft Jellyfin auf Neuzugänge geprüft wird (mindestens 30). `0` schaltet Polling aus. |
 | `JELLYFIN_RECENT_ADDED_DAYS` | `"7"` | Nur Inhalte der letzten N Tage benachrichtigen. `0` deaktiviert den Filter (Power-User; ein manueller Scan kann dann die ganze Bibliothek spammen). |
 | `JELLYFIN_RETRY_DELAY_SECONDS` | `"30"` | Verzögerung vor Wiederholung eines `MEDIA_AVAILABLE`-Events. `0` = aus. |
 | `JELLYFIN_POLLER_METADATA_DELAY_SECONDS` | `"60"` | So lange auf eine TMDB-ID warten, bevor benachrichtigt wird. `0` = sofort. |

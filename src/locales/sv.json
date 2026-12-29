@@ -286,7 +286,7 @@
     "daily_rec_interval_help": "Hur ofta en rekommendation skickas i minuter (standard: 1440 = 24 timmar)",
     "daily_rec_test": "Testa rekommendation",
     "jellyfin_autodetect_title": "🔍 Automatisk identifiering av nytt innehåll",
-    "jellyfin_autodetect_desc": "Questorr kontrollerar regelbundet Jellyfin efter nyligen tillagda filmer och serier — även sådana som <strong>inte</strong> begärts via Seerr. Vid första start registreras allt befintligt innehåll tyst; aviseringar skickas endast för innehåll som läggs till därefter.",
+    "jellyfin_autodetect_desc": "Questorr kontrollerar regelbundet Jellyfin efter nyligen tillagda filmer och serier — även sådana som <strong>inte</strong> begärts via Seerr. Vid första start registreras allt befintligt innehåll tyst; aviseringar skickas endast för innehåll som läggs till därefter. Questorr läser bara från Jellyfin och startar aldrig biblioteksskanningar. Jellyfin måste själv upptäcka nya filer (realtidsövervakning eller schemalagd skanning).",
     "jellyfin_autodetect_interval_label": "Kontrollintervall (sekunder)",
     "jellyfin_autodetect_interval_help": "Hur ofta Jellyfin avsöks efter nytt innehåll. Standard: 300 (= 5 minuter). <strong>0 = inaktiverat.</strong>",
     "jellyfin_autodetect_types_label": "Aviseringstyper",

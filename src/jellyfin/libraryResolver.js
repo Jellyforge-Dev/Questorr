@@ -3,14 +3,27 @@ import logger from "../utils/logger.js";
 
 const CLEANUP_AGE_MS = 90 * 24 * 60 * 60 * 1000; // 90 days
 
+// Libraries rarely change. Loading them in the dashboard (needed to map a new
+// library to a channel) drops the cache.
+const LIBRARY_CACHE_TTL_MS = 15 * 60 * 1000;
+let libraryCache = null; // { key, expiresAt, value }
+
+export function invalidateLibraryMap() {
+  libraryCache = null;
+}
+
 /**
  * Fetches all libraries from Jellyfin and returns the library array,
  * a Set of all known IDs (both VirtualFolder and Collection), and a
  * Map of CollectionId → VirtualFolderItemId for config lookups.
+ * Successful results are cached for 15 minutes.
  */
 export async function fetchLibraryMap() {
   const apiKey = process.env.JELLYFIN_API_KEY;
   const baseUrl = process.env.JELLYFIN_BASE_URL;
+  const key = `${baseUrl}|${apiKey}`;
+  if (libraryCache?.key === key && Date.now() < libraryCache.expiresAt) return libraryCache.value;
+
   const libraries = await jellyfinApi.fetchLibraries(apiKey, baseUrl);
 
   const libraryIdMap = new Map(); // CollectionId → VirtualFolderItemId
@@ -27,7 +40,9 @@ export async function fetchLibraryMap() {
     }
   }
 
-  return { libraries, libraryIds, libraryIdMap };
+  const value = { libraries, libraryIds, libraryIdMap };
+  if (libraries.length > 0) libraryCache = { key, expiresAt: Date.now() + LIBRARY_CACHE_TTL_MS, value };
+  return value;
 }
 
 /**

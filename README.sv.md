@@ -8,7 +8,7 @@
 
   **En självhostad Discord-bot som länkar samman Jellyfin och Seerr — med smarta notiser, automatisk kanalroutning och ett fullständigt webbdashboard.**
 
-  [![Version](https://img.shields.io/badge/version-2.4.5-brightgreen)](https://github.com/Jellyforge-Dev/Questorr/releases)
+  [![Version](https://img.shields.io/badge/version-2.4.6-brightgreen)](https://github.com/Jellyforge-Dev/Questorr/releases)
   [![Docker](https://img.shields.io/badge/Docker-jellyforge%2Fquestorr-blue?logo=docker)](https://hub.docker.com/r/jellyforge/questorr)
   [![License](https://img.shields.io/badge/License-AGPL--3.0-blue)](LICENSE)
   [![Discord](https://img.shields.io/badge/Discord-Gå%20med-5865F2?logo=discord&logoColor=white)](https://discord.gg/rXANrXJqVf)
@@ -146,7 +146,7 @@ Inställningar för reverse proxy-vidarebefordran: Schema: `http` · Host / vida
 |---|---|
 | `latest` | Senaste stabila version |
 | `dev` | Utvecklingsbygge (kan vara instabilt) |
-| t.ex. `2.4.5` | Specifik fastsatt version — se [Releases](https://github.com/Jellyforge-Dev/Questorr/releases) för alla taggar |
+| t.ex. `2.4.6` | Specifik fastsatt version — se [Releases](https://github.com/Jellyforge-Dev/Questorr/releases) för alla taggar |
 
 ### Manuellt (utveckling)
 
@@ -387,6 +387,11 @@ Har du en idé? [Skapa en funktionsförfrågan](https://github.com/Jellyforge-De
 > konfigurera enbart det här steget och hoppa över Seerr/Radarr/Sonarr
 > helt** om allt du vill är att Discord ska meddela nytt
 > biblioteksinnehåll, helt utan förfråg-/godkännandeflöde.
+
+> ⚠️ **Questorr läser bara från Jellyfin och startar aldrig biblioteksskanningar**
+> (sedan v2.4.6). Jellyfin måste själv upptäcka nya filer: aktivera
+> realtidsövervakning för biblioteken, schemalägg en skanning eller låt
+> Sonarr/Radarr meddela Jellyfin (*Settings → Connect*).
 
 </details>
 

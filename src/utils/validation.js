@@ -174,10 +174,6 @@ export const configSchema = Joi.object({
     Joi.string().allow(""),
     Joi.number().integer().min(0).max(365)
   ).optional(),
-  // Round 11: when true, every poll cycle triggers POST /Library/Refresh on
-  // Jellyfin so external file-system additions are indexed without waiting
-  // for Jellyfin's scheduled library scan.
-  JELLYFIN_AUTO_REFRESH: Joi.string().valid("true", "false").optional(),
   JELLYFIN_POLLER_SHOW_BUTTON_WATCH: Joi.string().valid("true", "false").optional(),
   JELLYFIN_POLLER_SHOW_BUTTON_IMDB: Joi.string().valid("true", "false").optional(),
   JELLYFIN_POLLER_SHOW_BUTTON_LETTERBOXD: Joi.string().valid("true", "false").optional(),

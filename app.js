@@ -1029,9 +1029,7 @@ function configureWebServer() {
           "Critical Discord settings changed. Restarting bot logic..."
         );
 
-        await botState.discordClient.destroy();
-        botState.isBotRunning = false;
-        botState.discordClient = null;
+        await stopBot();
         try {
           await startBot();
           res

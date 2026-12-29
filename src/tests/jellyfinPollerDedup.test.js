@@ -292,7 +292,7 @@ describe("jellyfinPoller season/episode artwork and Seerr link", () => {
   });
 
   it("still posts the basic notification when the series lookup fails", async () => {
-    axiosGet.mockRejectedValue(new Error("offline"));
+    axiosGet.mockRejectedValue(Object.assign(new Error("bad request"), { response: { status: 400 } }));
     const msg = await sent(season);
     expect(msg.embeds[0].data.title).toContain("110 Hannover");
     expect(msg.components).toBeUndefined();

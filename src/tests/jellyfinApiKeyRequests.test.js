@@ -7,7 +7,7 @@ vi.mock("../utils/logger.js", () => ({
 }));
 
 const {
-  fetchItemDetails, fetchItemPath, fetchItemsAddedSince, fetchLatestAdditions,
+  fetchItemsByIds, fetchItemPath, fetchItemsAddedSince, JellyfinUnavailableError, fetchLatestAdditions,
   scanAllItemsForUnseen, seedAllItemIds, seasonHasEpisodes,
 } = await import("../api/jellyfin.js");
 
@@ -25,8 +25,8 @@ function fakeJellyfin(items) {
 describe("single item lookups with an API key", () => {
   it("fetches item details", async () => {
     fakeJellyfin([{ Id: "a", Name: "Show" }]);
-    expect(await fetchItemDetails("a", "key", "http://jf/")).toEqual({ Id: "a", Name: "Show" });
-    expect(await fetchItemDetails("gone", "key", "http://jf")).toBeNull();
+    expect(await fetchItemsByIds(["a"], "key", "http://jf/")).toEqual([{ Id: "a", Name: "Show" }]);
+    expect(await fetchItemsByIds(["gone"], "key", "http://jf")).toEqual([]);
   });
 
   it("fetches the item path", async () => {
@@ -62,8 +62,15 @@ describe("seasonHasEpisodes", () => {
   });
 
   it("does not hold a season back when it cannot be checked", async () => {
-    axiosGet.mockRejectedValue(new Error("offline"));
+    axiosGet.mockRejectedValue(Object.assign(new Error("bad request"), { response: { status: 400 } }));
     expect(await seasonHasEpisodes(season, "key", "http://jf")).toBe(true);
     expect(await seasonHasEpisodes({ Id: "x" }, "key", "http://jf")).toBe(true);
+  });
+
+  it("reports an outage instead of guessing", async () => {
+    axiosGet.mockRejectedValue(Object.assign(new Error("busy"), { response: { status: 429, headers: { "retry-after": "90" } } }));
+    const err = await seasonHasEpisodes(season, "key", "http://jf").catch((e) => e);
+    expect(err).toBeInstanceOf(JellyfinUnavailableError);
+    expect(err.retryAfterMs).toBe(90_000);
   });
 });

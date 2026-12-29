@@ -118,3 +118,8 @@ export function scheduleWeeklyRecommendation(client) {
   scheduleNext();
   logger.info(`[Weekly] Recommendation scheduled for ${dayName} ${process.env.WEEKLY_RECOMMENDATION_TIME || "18:00"}`);
 }
+
+export function stopWeeklyRecommendation() {
+  clearTimeout(recTimer);
+  recTimer = null;
+}

@@ -1,20 +1,26 @@
 /**
  * Questorr – Jellyfin New-Item Poller
  *
- * Periodically polls Jellyfin's /Items API (sorted by DateCreated descending)
+ * Periodically reads Jellyfin's /Items API (sorted by DateCreated descending)
  * and sends Discord notifications for newly added movies, series, seasons, and
  * episodes — even if they were NOT requested via Seerr.
+ *
+ * The poller only ever READS from Jellyfin. It must never start a library scan:
+ * POST /Library/Refresh cancels a running scan and starts over, so calling it
+ * on an interval keeps large libraries scanning forever.
  *
  * How it works:
  *   1. On start: performs a silent "seed poll" that records all currently visible
  *      items as already seen. No notifications are sent for existing content.
  *   2. On each subsequent poll: fetches the latest items and notifies for any
  *      whose Jellyfin ID has not been seen before.
- *   3. Cross-webhook dedup: if the Seerr webhook already sent a MEDIA_AVAILABLE
- *      notification for a TMDB ID in the last 30 minutes, the poller skips it.
+ *   3. New items go through a persisted queue and leave it once they were
+ *      announced or skipped, so an outage or restart does not lose them.
+ *   4. Cross-webhook dedup: if the Seerr webhook already sent a MEDIA_AVAILABLE
+ *      notification for a TMDB ID in the last 48 hours, the poller skips it.
  *
  * Configuration:
- *   JELLYFIN_POLL_INTERVAL_SECONDS  (default: 300 = 5 min, 0 = disabled)
+ *   JELLYFIN_POLL_INTERVAL_SECONDS  (default: 300 = 5 min, minimum 30, 0 = disabled)
  *   JELLYFIN_NOTIFY_MOVIES          "true" / "false"
  *   JELLYFIN_NOTIFY_SERIES          "true" / "false"
  *   JELLYFIN_NOTIFY_SEASONS         "true" / "false"
@@ -54,22 +60,38 @@ import {
   resolveConfigLibraryId,
   resolveTargetChannel,
 } from "../jellyfin/libraryResolver.js";
-import { findLibraryByAncestors, fetchLatestAdditions, fetchItemsAddedSince, scanAllItemsForUnseen, seedAllItemIds, fetchItemDetails, seasonHasEpisodes, jellyfinAuthHeaders } from "../api/jellyfin.js";
+import {
+  JellyfinUnavailableError,
+  fetchItemsByIds,
+  fetchNewestItems,
+  findLibraryByAncestors,
+  getJellyfinRequestCount,
+  scanAllItemsForUnseen,
+  seasonHasEpisodes,
+  seedAllItemIds,
+} from "../api/jellyfin.js";
 import { findBestBackdrop, tmdbGetDetails, tmdbResolveJellyfinItem } from "../api/tmdb.js";
 import { CONFIG_PATH } from "../utils/configFile.js";
 
 // ─── State ────────────────────────────────────────────────────────────────────
 
-let pollerTimer = null;
-let initialized = false;
-// Guards the "fast" poll path (setInterval tick AND the manual "fast" trigger
-// both call poll() directly) against overlapping runs — a slow Jellyfin
-// response or a large batch could make one poll still be in flight when the
-// next interval tick (or a manual trigger) fires.
-let isPolling = false;
-let savedClient = null;
-let savedApiKey = null;
-let savedBaseUrl = null;
+// The active poller, or null. Every start creates a new object, so work that is
+// still in flight from an earlier start can tell that it has been stopped.
+// { client, apiKey, baseUrl, timer, stopped, ready, failures }
+let currentRun = null;
+
+// Poll and manual full scan share one lock, so they never overlap.
+let activePass = null;
+
+async function runExclusive(fn) {
+  while (activePass) await activePass.catch(() => {});
+  activePass = fn();
+  try {
+    return await activePass;
+  } finally {
+    activePass = null;
+  }
+}
 
 // Round 8: full-library-scan state for the dashboard "Jetzt prüfen" button.
 // The scan runs async (fire-and-forget) so the HTTP request returns immediately;
@@ -184,65 +206,37 @@ function getDateLocale() {
  * (power-user mode for one-shot rescans of older content).
  */
 function isWithinRecentlyAddedWindow(item) {
-  const days = parseInt(process.env.JELLYFIN_RECENT_ADDED_DAYS ?? "7", 10);
-  if (!Number.isFinite(days) || days <= 0) return true;  // 0 = no filter (disabled)
+  const cutoff = recentlyAddedCutoff();
+  if (cutoff === null) return true;
   if (!item || !item.DateCreated) return false;          // no date → can't verify → safer to skip
   const itemTs = new Date(item.DateCreated).getTime();
   if (Number.isNaN(itemTs)) return false;
-  const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
   return itemTs >= cutoff;
 }
 
-// Round 11: track the last time we asked Jellyfin to refresh its library so
-// we don't hammer the endpoint when poll cycles run close together (e.g. user
-// triggers a manual poll right after a scheduled one).
-let _lastLibraryScanTrigger = 0;
-const LIBRARY_SCAN_THROTTLE_MS = 60 * 1000;
-
-/**
- * Round 11: Ask Jellyfin to scan its library NOW.
- *
- * Without this, Jellyfin only indexes new files when its own scheduled task
- * runs (typically hourly or nightly) — which means a file added at 16:00 may
- * not appear in Jellyfin's API until 00:00, and Questorr's poller can't
- * notify Discord for content Jellyfin doesn't know about yet.
- *
- * POST /Library/Refresh is built-in Jellyfin API — no plugin required. The
- * call kicks off an async, differential scan; Jellyfin returns immediately
- * and we don't block on it. Throttled to once per 60s to avoid spam if the
- * caller invokes poll() repeatedly.
- *
- * Controlled by JELLYFIN_AUTO_REFRESH ("true"/"false", default true).
- */
-async function triggerJellyfinLibraryScan(apiKey, baseUrl) {
-  if (process.env.JELLYFIN_AUTO_REFRESH === "false") return;
-  if (Date.now() - _lastLibraryScanTrigger < LIBRARY_SCAN_THROTTLE_MS) return;
-  try {
-    const url = `${baseUrl.replace(/\/$/, "")}/Library/Refresh`;
-    await axios.post(url, null, {
-      headers: jellyfinAuthHeaders(apiKey),
-      timeout: 5000,
-    });
-    _lastLibraryScanTrigger = Date.now();
-    logger.debug("[Jellyfin Poller] Triggered Jellyfin library scan (POST /Library/Refresh)");
-  } catch (e) {
-    // Non-fatal: log at debug level so it doesn't spam error logs if Jellyfin
-    // is briefly unreachable. The next poll cycle retries.
-    logger.debug(`[Jellyfin Poller] Library scan trigger failed (non-fatal): ${e?.message || e}`);
-  }
+/** Oldest DateCreated that is still announced, or null when the filter is off. */
+function recentlyAddedCutoff() {
+  const days = parseInt(process.env.JELLYFIN_RECENT_ADDED_DAYS ?? "7", 10);
+  return Number.isFinite(days) && days > 0 ? Date.now() - days * 24 * 60 * 60 * 1000 : null;
 }
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 
-export function startJellyfinPoller(client) {
-  if (pollerTimer) {
-    clearInterval(pollerTimer);
-    pollerTimer = null;
-  }
-  initialized = false;
+const MIN_INTERVAL_SEC = 30;
+const MAX_BACKOFF_MS = 10 * 60 * 1000;
+const MAX_RETRY_AFTER_MS = 60 * 60 * 1000;
 
-  const intervalSec = parseInt(process.env.JELLYFIN_POLL_INTERVAL_SECONDS ?? "300", 10);
-  if (isNaN(intervalSec) || intervalSec <= 0) {
+/** Configured poll interval in seconds, 0 when disabled. */
+function getIntervalSeconds() {
+  const sec = parseInt(process.env.JELLYFIN_POLL_INTERVAL_SECONDS ?? "300", 10);
+  return isNaN(sec) || sec <= 0 ? 0 : Math.max(MIN_INTERVAL_SEC, sec);
+}
+
+export function startJellyfinPoller(client) {
+  stopJellyfinPoller();
+
+  const intervalSec = getIntervalSeconds();
+  if (!intervalSec) {
     logger.info("[Jellyfin Poller] Disabled (JELLYFIN_POLL_INTERVAL_SECONDS=0)");
     return;
   }
@@ -254,36 +248,70 @@ export function startJellyfinPoller(client) {
     return;
   }
 
-  // Save for manual trigger via getPollerStatus()/triggerManualPoll()
-  savedClient = client;
-  savedApiKey = apiKey;
-  savedBaseUrl = baseUrl;
-
-  // Restore items that were waiting for metadata when the bot last stopped, so
-  // a restart/deploy resumes (rather than loses) their pending notifications.
+  // Restore items that were waiting when the bot last stopped, so a
+  // restart/deploy resumes (rather than loses) their pending notifications.
   loadPendingMetadata();
+  lastTotalCount = null;
+  lastDeepPollAt = 0;
 
-  logger.info(`[Jellyfin Poller] Starting – polling every ${intervalSec}s`);
-
-  seedPoll(apiKey, baseUrl).then(() => {
-    initialized = true;
-    logger.info("[Jellyfin Poller] ✅ Seed poll complete – watching for new items");
-    pollerTimer = setInterval(() => poll(client, apiKey, baseUrl), intervalSec * 1000);
-  }).catch((err) => {
-    logger.error("[Jellyfin Poller] Seed poll failed:", err.message);
-    initialized = true;
-    pollerTimer = setInterval(() => poll(client, apiKey, baseUrl), intervalSec * 1000);
-  });
+  logger.info(`[Jellyfin Poller] Starting – polling every ${intervalSec}s (read-only)`);
+  currentRun = { client, apiKey, baseUrl, timer: null, stopped: false, ready: false, failures: 0 };
+  tick(currentRun);
 }
 
 export function stopJellyfinPoller() {
-  if (pollerTimer) {
-    clearInterval(pollerTimer);
-    pollerTimer = null;
-  }
-  initialized = false;
-  saveSeenItems();
+  const run = currentRun;
+  if (!run) return;
+  currentRun = null;
+  run.stopped = true;
+  clearTimeout(run.timer);
+  // A half-finished seed must not be saved: the next start would take it for the
+  // full list and announce everything that is missing from it.
+  if (run.ready) saveSeenItems();
   logger.info("[Jellyfin Poller] Stopped");
+}
+
+/** One step (seed or poll). Each step arms the next one, so there is only ever one timer. */
+async function tick(run) {
+  let error = null;
+  try {
+    if (!run.ready) {
+      await seedPoll(run);
+      if (run.stopped) return;
+      run.ready = true;
+      logger.info("[Jellyfin Poller] ✅ Seed poll complete – watching for new items");
+    } else if (activePass) {
+      logger.debug("[Jellyfin Poller] Manual scan still running – skipping this poll");
+    } else {
+      await runExclusive(() => poll(run));
+    }
+  } catch (err) {
+    error = err;
+  }
+  if (run.stopped) return;
+
+  const intervalSec = getIntervalSeconds();
+  if (!intervalSec) {
+    stopJellyfinPoller();
+    return;
+  }
+
+  let delayMs = intervalSec * 1000;
+  if (error) {
+    // Slow down while Jellyfin is struggling: interval, 2x, 4x … up to 10 minutes.
+    run.failures++;
+    delayMs = Math.max(
+      delayMs,
+      Math.min(delayMs * 2 ** (run.failures - 1), MAX_BACKOFF_MS),
+      Math.min(error.retryAfterMs || 0, MAX_RETRY_AFTER_MS)
+    );
+    const step = run.ready ? "Poll" : "Seed poll";
+    logger.warn(`[Jellyfin Poller] ${step} failed (${error.message}) – attempt ${run.failures}, next try in ${Math.round(delayMs / 1000)}s`);
+  } else if (run.failures > 0) {
+    logger.info(`[Jellyfin Poller] Jellyfin is reachable again after ${run.failures} failed attempt(s)`);
+    run.failures = 0;
+  }
+  run.timer = setTimeout(() => tick(run), delayMs);
 }
 
 // ─── Seed & Poll ──────────────────────────────────────────────────────────────
@@ -294,7 +322,7 @@ export function stopJellyfinPoller() {
  * If a recent seen-items file exists on disk, restores from it instead of
  * re-seeding — so items added just before a restart are still detected.
  */
-async function seedPoll(apiKey, baseUrl) {
+async function seedPoll(run) {
   const stored = loadSeenItems();
   if (stored) {
     for (const [id, ts] of stored) deduplicator.seenItems.set(id, ts);
@@ -336,75 +364,74 @@ async function seedPoll(apiKey, baseUrl) {
     return;
   }
 
-  try {
-    const total = await seedAllItemIds(apiKey, baseUrl, (items) => {
-      for (const item of items) deduplicator.checkAndRecord(item.Id, { seedMode: true });
-    });
-    logger.info(`[Jellyfin Poller] Seeded ${total} items as already seen (no notifications, marked as SEED for future rescan)`);
-  } catch (err) {
-    logger.warn(`[Jellyfin Poller] Full seed failed (${err.message}) – falling back to top-100 seed`);
-    const items = await fetchLatestAdditions(apiKey, baseUrl, 100, "all");
+  const total = await seedAllItemIds(run.apiKey, run.baseUrl, (items) => {
     for (const item of items) deduplicator.checkAndRecord(item.Id, { seedMode: true });
-    logger.info(`[Jellyfin Poller] Seeded ${items.length} items (fallback, no notifications, marked as SEED)`);
-  }
-
+  }, { shouldStop: () => run.stopped });
+  if (run.stopped) return;
+  logger.info(`[Jellyfin Poller] Seeded ${total} items as already seen (no notifications, marked as SEED for future rescan)`);
   saveSeenItems();
+}
+
+const PAGE_SIZE = 200;
+const DEFAULT_MAX_PAGES = 5;
+const HARD_MAX_PAGES = 25;
+const DEEP_POLL_INTERVAL_MS = 60 * 60 * 1000;
+let lastTotalCount = null;
+let lastDeepPollAt = 0;
+
+/**
+ * Fetch the items a poll has to look at. Usually the newest page is enough.
+ * Items imported with an older date do not show up there, so further pages are
+ * read when the page contains something new, when Jellyfin's total item count
+ * changed, and at least once an hour. Pages older than the Recently-Added window
+ * are never needed, because their items would not be announced anyway.
+ */
+async function fetchCandidates(run) {
+  const isKnown = (item) => deduplicator.seenItems.has(item.Id);
+  const cutoff = recentlyAddedCutoff();
+
+  let page = await fetchNewestItems(run.apiKey, run.baseUrl, { limit: PAGE_SIZE });
+  const total = page.total;
+  const items = [...page.items];
+  const deep = !page.items.every(isKnown)
+    || total !== lastTotalCount
+    || Date.now() - lastDeepPollAt >= DEEP_POLL_INTERVAL_MS;
+
+  if (deep) {
+    for (let n = 1; n < HARD_MAX_PAGES && !run.stopped; n++) {
+      if (page.items.length < PAGE_SIZE) break;
+      if (cutoff !== null && Date.parse(page.items.at(-1).DateCreated) < cutoff) break;
+      if (n >= DEFAULT_MAX_PAGES && page.items.every(isKnown)) break;
+      page = await fetchNewestItems(run.apiKey, run.baseUrl, { startIndex: n * PAGE_SIZE, limit: PAGE_SIZE });
+      items.push(...page.items);
+    }
+    lastDeepPollAt = Date.now();
+  }
+  lastTotalCount = total;
+  return items;
 }
 
 /**
  * Regular poll: fetch recent items, find truly new ones, notify.
  */
-async function poll(client, apiKey, baseUrl) {
-  if (!initialized) return;
-  if (!client || !client.isReady()) {
+async function poll(run) {
+  if (!run.client?.isReady()) {
     logger.debug("[Jellyfin Poller] Bot not ready – skipping poll");
     return;
   }
-  if (isPolling) {
-    logger.debug("[Jellyfin Poller] Previous poll still running – skipping this tick");
-    return;
-  }
-  isPolling = true;
 
-  const pollStartedAt = Date.now();
+  const startedAt = Date.now();
+  const requestsBefore = getJellyfinRequestCount();
+  let fetched = 0;
+  const newItems = [];
   try {
-    // Trigger Jellyfin's own library scan before querying items, so newly added
-    // filesystem content is indexed before we ask for "recently added". This
-    // eliminates the need for a Jellyfin webhook plugin. Throttled to once per 60s.
-    await triggerJellyfinLibraryScan(apiKey, baseUrl);
+    const items = await fetchCandidates(run);
+    if (run.stopped) return;
+    fetched = items.length;
 
-    // Paginate up to 5×200 = 1000 items by DateCreated descending. Catches new items
-    // pushed past the top 200 by mass-imports (e.g. a freshly scanned series with
-    // hundreds of episodes). Files imported with old mtimes are NOT caught here —
-    // those are found by the dashboard "Jetzt prüfen" full-scan path instead.
-    const items = await fetchItemsAddedSince(apiKey, baseUrl, { maxPages: 5 });
-
-    // Diagnostic: log fetch summary so we can see WHY new items might not appear.
-    if (items.length > 0) {
-      const oldest = items[items.length - 1];
-      const oldestDate = oldest.DateCreated || "n/a";
-      const typeCount = items.reduce((acc, it) => {
-        acc[it.Type] = (acc[it.Type] || 0) + 1;
-        return acc;
-      }, {});
-      const typeStr = Object.entries(typeCount).map(([t, n]) => `${t}=${n}`).join(", ");
-      logger.debug(
-        `[Jellyfin Poller] Fetch summary: ${items.length} items (${typeStr}); oldest DateCreated in batch: ${oldestDate} ("${oldest.Name}")`
-      );
-      for (const item of items.slice(0, 3)) {
-        logger.debug(
-          `[Jellyfin Poller] Top: "${item.Name}" (${item.Type}, DateCreated=${item.DateCreated || "n/a"}, Id=${item.Id})`
-        );
-      }
-    }
-
-    const newItems = [];
     let outsideWindowCount = 0;
     for (const item of items) {
-      if (deduplicator.checkAndRecord(item.Id)) {
-        logger.debug(`[Jellyfin Poller] Already seen: "${item.Name}" (${item.Id})`);
-        continue;
-      }
+      if (deduplicator.checkAndRecord(item.Id)) continue;
       // Round 10: only notify items in Jellyfin's "Recently Added" window.
       // Items older than JELLYFIN_RECENT_ADDED_DAYS (default 7) are silently
       // skipped — prevents legacy library content from being notified.
@@ -415,64 +442,59 @@ async function poll(client, apiKey, baseUrl) {
       }
       newItems.push(item);
     }
+    if (outsideWindowCount > 0) {
+      logger.debug(`[Jellyfin Poller] ${outsideWindowCount} unseen item(s) outside the Recently-Added window`);
+    }
 
-    const windowDays = process.env.JELLYFIN_RECENT_ADDED_DAYS ?? "7";
-    logger.debug(`[Jellyfin Poller] Poll: ${items.length} fetched, ${newItems.length} new, ${outsideWindowCount} outside Recently-Added window (${windowDays} days)`);
-
-    // Update stats for the dashboard
-    pollerStats.lastPollAt = new Date(pollStartedAt).toISOString();
-    pollerStats.lastPollDurationMs = Date.now() - pollStartedAt;
-    pollerStats.lastPollFetchedCount = items.length;
+    pollerStats.lastPollFetchedCount = fetched;
     pollerStats.lastPollNewCount = newItems.length;
     pollerStats.totalPolls += 1;
     pollerStats.totalNewItemsAllTime += newItems.length;
 
+    enqueue(newItems);
     deduplicator.cleanup();
     saveSeenItems();
 
     if (newItems.length > 0) {
       logger.info(`[Jellyfin Poller] Found ${newItems.length} new item(s)`);
-      await notifyBatch(client, newItems, apiKey, baseUrl);
-
-      // Round 9: new items mean the library counts changed — invalidate the
-      // dashboard's library stats cache so the next /stats/insights call fetches
-      // live data instead of stale 5-min cache.
-      try {
-        const { invalidateLibraryCache } = await import("../routes/botRoutes.js");
-        invalidateLibraryCache();
-      } catch { /* not critical — the cache will refresh on its own TTL */ }
+      await refreshDashboardStats();
     }
-
-    // Fire notifications for items that were waiting for full metadata and are
-    // now ready (or have aged out). Runs every cycle, independent of new finds.
-    await processPendingMetadata(client, apiKey, baseUrl);
-
-    return { fetched: items.length, new: newItems.length };
-  } catch (err) {
-    logger.error("[Jellyfin Poller] Poll error:", err.message);
-    pollerStats.lastPollAt = new Date(pollStartedAt).toISOString();
-    pollerStats.lastPollDurationMs = Date.now() - pollStartedAt;
-    throw err;
+    await processQueue(run, newItems);
+    return { fetched, new: newItems.length };
   } finally {
-    isPolling = false;
+    pollerStats.lastPollAt = new Date(startedAt).toISOString();
+    pollerStats.lastPollDurationMs = Date.now() - startedAt;
+    logger.debug(
+      `[Jellyfin Poller] Poll finished: ${getJellyfinRequestCount() - requestsBefore} API call(s), ${fetched} items checked, ` +
+      `${newItems.length} new, ${pendingMetadata.size} waiting, ${pollerStats.lastPollDurationMs}ms`
+    );
   }
+}
+
+// Round 9: new items mean the library counts changed — invalidate the
+// dashboard's library stats cache so the next /stats/insights call fetches
+// live data instead of stale 5-min cache.
+async function refreshDashboardStats() {
+  try {
+    const { invalidateLibraryCache } = await import("../routes/botRoutes.js");
+    invalidateLibraryCache();
+  } catch { /* not critical — the cache will refresh on its own TTL */ }
 }
 
 // ─── Status / manual trigger (used by /api/jellyfin/poller-* endpoints) ────────
 
 /** Snapshot of the poller's current state for the dashboard. */
 export function getPollerStatus() {
-  const intervalSec = parseInt(process.env.JELLYFIN_POLL_INTERVAL_SECONDS ?? "300", 10);
-  const enabled = !isNaN(intervalSec) && intervalSec > 0;
-  const running = !!pollerTimer;
+  const intervalSec = getIntervalSeconds();
+  const enabled = intervalSec > 0;
   const lastPollAgoSeconds = pollerStats.lastPollAt
     ? Math.floor((Date.now() - new Date(pollerStats.lastPollAt).getTime()) / 1000)
     : null;
   return {
     enabled,
-    running,
-    initialized,
-    intervalSeconds: enabled ? intervalSec : 0,
+    running: !!currentRun,
+    initialized: !!currentRun?.ready,
+    intervalSeconds: intervalSec,
     lastPollAt: pollerStats.lastPollAt,
     lastPollAgoSeconds,
     lastPollDurationMs: pollerStats.lastPollDurationMs,
@@ -491,7 +513,9 @@ export function getPollerStatus() {
  * Manually trigger a poll cycle.
  *
  * @param {{ mode?: "fast"|"full", limit?: number }} [opts]
- *   - "fast" (default): same top-1000-by-DateCreated as the periodic poll. Sync — returns { fetched, new }.
+ * Neither mode starts a Jellyfin library scan: they only look at what Jellyfin already knows.
+ *
+ *   - "fast" (default): same as the periodic poll. Sync — returns { fetched, new }.
  *   - "full" (dashboard "Jetzt prüfen"): exhaustive library scan, skips items already in seenIds.
  *     Fire-and-forget. Catches recently-added items that fall outside the top-1000 (e.g. files with
  *     old mtimes). Returns { started: true } immediately; progress in getPollerStatus().fullScanProgress.
@@ -505,10 +529,11 @@ export function getPollerStatus() {
  */
 export async function triggerManualPoll(opts = {}) {
   let { mode = "fast", limit = 50 } = opts;
-  if (!savedClient || !savedApiKey || !savedBaseUrl) {
+  const run = currentRun;
+  if (!run) {
     throw new Error("Poller not initialized — start the bot and ensure Jellyfin is configured.");
   }
-  if (!initialized) {
+  if (!run.ready) {
     throw new Error("Seed poll has not completed yet — please wait a moment and try again.");
   }
 
@@ -539,23 +564,21 @@ export async function triggerManualPoll(opts = {}) {
     logger.info(`[Jellyfin Poller] Manual trigger: full library scan starting — skipping ${skipIds.size} known items (${trulySeenCount} truly-notified, ${seedCount} seed-marked). Recently-Added window: ${process.env.JELLYFIN_RECENT_ADDED_DAYS ?? "7"} days.`);
 
     // Fire-and-forget — HTTP response returns immediately so the dashboard can poll progress.
-    (async () => {
+    runExclusive(async () => {
       try {
         // Round 10: pass minDateCreated so scanAllItemsForUnseen can early-stop once
         // it hits items older than the Recently-Added window (items sorted DESC by DateCreated).
-        const recentDays = parseInt(process.env.JELLYFIN_RECENT_ADDED_DAYS ?? "7", 10);
-        const minDateCreated = (Number.isFinite(recentDays) && recentDays > 0)
-          ? Date.now() - recentDays * 24 * 60 * 60 * 1000
-          : null;
-
-        const { newItems: rawNew, totalScanned, hitCap, hitDateCutoff } = await scanAllItemsForUnseen(
-          savedApiKey, savedBaseUrl, skipIds, limit,
+        const { newItems, totalScanned, hitCap, hitDateCutoff } = await scanAllItemsForUnseen(
+          run.apiKey, run.baseUrl, skipIds, limit,
           (scanned, newCount) => {
             _fullScanProgress.scanned = scanned;
             _fullScanProgress.newFound = newCount;
           },
-          { minDateCreated }
+          { minDateCreated: recentlyAddedCutoff(), shouldStop: () => run.stopped }
         );
+        if (run.stopped) return;
+        // A poll may have finished between the click and this scan.
+        const rawNew = newItems.filter((item) => !deduplicator.seenItems.has(item.Id));
 
         // Round 10: split into kept (within window) and dropped (too old).
         // - Kept items: notified + marked seen.
@@ -578,16 +601,13 @@ export async function triggerManualPoll(opts = {}) {
           `[Jellyfin Poller] Full scan complete: ${totalScanned} scanned, ${rawNew.length} unseen, ${filtered.length} within Recently-Added window (${dropped.length} dropped as too old, ${windowDays} days)${hitCap ? ` — CAPPED at ${limit}` : ""}${hitDateCutoff ? " — early-stopped at DateCreated cutoff" : ""}`
         );
 
+        enqueue(filtered);
         for (const item of filtered) deduplicator.markNotified(item.Id);
         for (const item of dropped) deduplicator.markNotified(item.Id);
         saveSeenItems();
         if (filtered.length > 0) {
-          await notifyBatch(savedClient, filtered, savedApiKey, savedBaseUrl);
-          // Round 9: invalidate library stats cache so the dashboard shows updated counts
-          try {
-            const { invalidateLibraryCache } = await import("../routes/botRoutes.js");
-            invalidateLibraryCache();
-          } catch { /* not critical */ }
+          await refreshDashboardStats();
+          await processQueue(run, filtered);
         }
       } catch (e) {
         logger.error(`[Jellyfin Poller] Full scan failed: ${e?.message || e}`);
@@ -595,48 +615,132 @@ export async function triggerManualPoll(opts = {}) {
         _fullScanProgress.finishedAt = Date.now();
         _fullScanInProgress = false;
       }
-    })();
+    });
 
     return { started: true, mode, limit };
   }
 
   // Default "fast" mode: same path as periodic poll, blocking.
-  const result = await poll(savedClient, savedApiKey, savedBaseUrl);
+  if (activePass) return { fetched: 0, new: 0 };
+  const result = await runExclusive(() => poll(run));
   return result || { fetched: 0, new: 0 };
 }
 
-/**
- * Shared notification dispatcher — loads the library map once and notifies each item.
- * Used by both the periodic poll and the manual full-scan.
- */
-async function notifyBatch(client, items, apiKey, baseUrl) {
-  if (!items || items.length === 0) return;
-  const { libraries, libraryIdMap } = await fetchLibraryMap().catch(() => ({ libraries: [], libraryIdMap: new Map() }));
-  const libraryMap = new Map();
-  for (const lib of libraries) {
-    libraryMap.set(lib.CollectionId, lib);
-    if (lib.ItemId !== lib.CollectionId) libraryMap.set(lib.ItemId, lib);
-  }
-  const libraryChannels = getLibraryChannels();
+// ─── Queue ────────────────────────────────────────────────────────────────────
 
+// Maximum time the poller waits for Jellyfin/TMDB to populate full metadata
+// (image + description) before falling back to a basic notification.
+const METADATA_MAX_WAIT_MS = 30 * 60 * 1000;
+
+// Seasons that only contain missing episodes are never announced. They stay
+// queued for a week in case the first episode arrives. That is noticed when the
+// episode itself is found, so checking them on every poll would be wasted.
+const EMPTY_SEASON_MAX_WAIT_MS = 7 * 24 * 60 * 60 * 1000;
+const EMPTY_SEASON_RECHECK_MS = 30 * 60 * 1000;
+const emptySeasons = new Map(); // itemId → { seriesId, nextCheckAt }
+
+// Lookups shared by all items of one queue pass (e.g. the episodes of a season).
+let passCache = null;
+
+function cachedInPass(key, load) {
+  if (!passCache) return load();
+  if (!passCache.has(key)) passCache.set(key, load());
+  return passCache.get(key);
+}
+
+// Test-only accessor for the in-memory pending queue.
+export function _pendingMetadataForTests() {
+  return pendingMetadata;
+}
+
+/** Persist new items before they are marked as seen, so none gets lost in between. */
+function enqueue(items) {
+  if (items.length === 0) return;
   for (const item of items) {
-    await notifyItem(client, item, apiKey, baseUrl, libraryMap, libraryIdMap, libraryChannels).catch((err) =>
-      logger.error(`[Jellyfin Poller] Error notifying "${item.Name}": ${err.message}`)
-    );
+    pendingMetadata.set(item.Id, Date.now());
+    for (const [id, season] of emptySeasons) {
+      if (item.Type === "Episode" && season.seriesId === item.SeriesId) season.nextCheckAt = 0;
+    }
   }
+  savePendingMetadata();
+}
+
+/**
+ * Work through the queue: first the items just found, then those still waiting.
+ * If Jellyfin becomes unavailable the pass ends and everything left stays queued.
+ */
+async function processQueue(run, newItems = []) {
+  if (pendingMetadata.size === 0) return;
+  passCache = new Map();
+  try {
+    await processItems(run, newItems);
+
+    const handled = new Set(newItems.map((item) => item.Id));
+    const ids = [...pendingMetadata.keys()].filter(
+      (id) => !handled.has(id) && !(emptySeasons.get(id)?.nextCheckAt > Date.now())
+    );
+    if (run.stopped || ids.length === 0) return;
+
+    const items = await fetchItemsByIds(ids, run.apiKey, run.baseUrl);
+    const found = new Set(items.map((item) => item.Id));
+    for (const id of ids) {
+      // No longer in Jellyfin (deleted/moved). Drop it once it has aged out.
+      if (!found.has(id) && Date.now() - pendingMetadata.get(id) >= METADATA_MAX_WAIT_MS) forget(id);
+    }
+    await processItems(run, items);
+  } finally {
+    passCache = null;
+    savePendingMetadata();
+  }
+}
+
+function forget(id) {
+  pendingMetadata.delete(id);
+  emptySeasons.delete(id);
+}
+
+async function processItems(run, items) {
+  for (const item of items) {
+    if (run.stopped) return;
+    try {
+      const done = await notifyItem(run.client, item, run.apiKey, run.baseUrl, pendingMetadata.get(item.Id));
+      if (!done) continue;
+    } catch (err) {
+      if (run.stopped) return; // stays queued for the next start
+      if (err instanceof JellyfinUnavailableError) {
+        // Move it to the end, so one problematic item cannot block the others.
+        const firstSeen = pendingMetadata.get(item.Id);
+        pendingMetadata.delete(item.Id);
+        pendingMetadata.set(item.Id, firstSeen);
+        throw err;
+      }
+      logger.error(`[Jellyfin Poller] Error notifying "${item.Name}": ${err.message}`);
+    }
+    forget(item.Id);
+    savePendingMetadata();
+  }
+}
+
+/** Run one queue pass outside of a poll. */
+export async function processPendingMetadata(client, apiKey, baseUrl) {
+  await processQueue({ client, apiKey, baseUrl, stopped: false });
 }
 
 // ─── Item Notification ────────────────────────────────────────────────────────
 
-export async function notifyItem(client, item, apiKey, baseUrl, libraryMap, libraryIdMap, libraryChannels) {
+/**
+ * Announce an item, or decide that it is not announced.
+ * @returns {Promise<boolean>} false when the item has to wait and be tried again
+ */
+export async function notifyItem(client, item, apiKey, baseUrl, firstSeen = Date.now()) {
   const itemType = item.Type;
   const typeSettings = TYPE_SETTINGS[itemType];
-  if (!typeSettings) return;
+  if (!typeSettings) return true;
 
   // Per-type toggle
   if (process.env[typeSettings.envKey] !== "true") {
     logger.debug(`[Jellyfin Poller] Skipping "${item.Name}" – ${typeSettings.envKey} is not "true" (value: "${process.env[typeSettings.envKey]}")`);
-    return;
+    return true;
   }
 
   const tmdbId  = item.ProviderIds?.Tmdb  || item.ProviderIds?.tmdb  || null;
@@ -659,7 +763,7 @@ export async function notifyItem(client, item, apiKey, baseUrl, libraryMap, libr
     const requestKey = `${tmdbId}-${tmdbType}`;
     if (pendingRequests.has(requestKey)) {
       logger.info(`[Jellyfin Poller] Skipping "${item.Name}" — pendingRequest exists (requested via Questorr/Seerr; the Seerr MEDIA_AVAILABLE webhook will deliver the "Now Available!" notification)`);
-      return;
+      return true;
     }
   }
 
@@ -671,39 +775,48 @@ export async function notifyItem(client, item, apiKey, baseUrl, libraryMap, libr
     const { post } = shouldPost({ eventType: "MEDIA_AVAILABLE", tmdbId, mediaType: tmdbType, source: "jellyfin-poller", title: item.Name, seasonNumber });
     if (!post) {
       logger.debug(`[Jellyfin Poller] Skipping "${item.Name}" – already notified via Seerr webhook`);
-      return;
+      return true;
+    }
+  }
+
+  if (itemType === "Season") {
+    if (!(await seasonHasEpisodes(item, apiKey, baseUrl))) {
+      emptySeasons.set(item.Id, { seriesId: item.SeriesId, nextCheckAt: Date.now() + EMPTY_SEASON_RECHECK_MS });
+      return Date.now() - firstSeen >= EMPTY_SEASON_MAX_WAIT_MS;
+    }
+    if (emptySeasons.delete(item.Id)) {
+      // Its first episode just arrived: only now does the wait for metadata start.
+      firstSeen = Date.now();
+      pendingMetadata.set(item.Id, firstSeen);
     }
   }
 
   // Hold the notification until the item has full metadata — a TMDB id that
   // yields both an image and a description — so we never post a bare card.
   // Jellyfin can take a while to scan/match a freshly imported file, so we
-  // re-check every poll for up to ~30 minutes. Once metadata is ready we
-  // notify (which also lets the Seerr dedup run and suppress the duplicate for
-  // Seerr downloads). If metadata never arrives within the window we post a
-  // basic notification anyway, so nothing is silently lost.
-  if (!(await hasContent(item, apiKey, baseUrl)) || !(await isMetadataReady(item, apiKey, baseUrl))) {
-    if (!pendingMetadata.has(item.Id)) {
-      pendingMetadata.set(item.Id, Date.now());
-      savePendingMetadata();
-      logger.info(`[Jellyfin Poller] "${item.Name}" queued – waiting for full metadata (image + description) before notifying`);
+  // re-check every poll for up to ~30 minutes. If metadata never arrives within
+  // the window we post a basic notification anyway, so nothing is silently lost.
+  if (!(await isMetadataReady(item, apiKey, baseUrl))) {
+    if (Date.now() - firstSeen < METADATA_MAX_WAIT_MS) {
+      logger.debug(`[Jellyfin Poller] "${item.Name}" is waiting for full metadata (image + description)`);
+      return false;
     }
-    return;
+    logger.info(`[Jellyfin Poller] "${item.Name}" still lacks full metadata after ~${Math.round(METADATA_MAX_WAIT_MS / 60000)} min – posting a basic notification`);
   }
 
+  const libraryChannels = getLibraryChannels();
+  const libraryMap = new Map();
+  let libraryIdMap = new Map();
+  if (Object.keys(libraryChannels).length > 0) {
+    const loaded = await fetchLibraryMap();
+    libraryIdMap = loaded.libraryIdMap;
+    for (const lib of loaded.libraries) {
+      libraryMap.set(lib.CollectionId, lib);
+      if (lib.ItemId !== lib.CollectionId) libraryMap.set(lib.ItemId, lib);
+    }
+  }
   await doNotify(client, item, apiKey, baseUrl, libraryMap, libraryIdMap, libraryChannels);
-}
-
-// Maximum time the poller waits for Jellyfin/TMDB to populate full metadata
-// (image + description) before falling back to a basic notification.
-const METADATA_MAX_WAIT_MS = 30 * 60 * 1000;
-
-// Seasons that only contain missing episodes are never announced. They stay
-// queued this long in case the first episode arrives.
-const EMPTY_SEASON_MAX_WAIT_MS = 7 * 24 * 60 * 60 * 1000;
-
-async function hasContent(item, apiKey, baseUrl) {
-  return item.Type !== "Season" || seasonHasEpisodes(item, apiKey, baseUrl);
+  return true;
 }
 
 async function isMetadataReady(item, apiKey, baseUrl) {
@@ -746,59 +859,6 @@ export async function hasFullMetadata(item) {
   } catch {
     return false;
   }
-}
-
-// Re-check every queued item each poll cycle. As soon as Jellyfin/TMDB has
-// populated full metadata we notify (which also runs the Seerr dedup). If an
-// item has waited longer than METADATA_MAX_WAIT_MS we post a basic notification
-// so nothing is lost. Because the queue is persisted, this survives restarts —
-// unlike the old in-memory setTimeout, which dropped pending items on deploy.
-// Test-only accessor for the in-memory pending queue.
-export function _pendingMetadataForTests() {
-  return pendingMetadata;
-}
-
-export async function processPendingMetadata(client, apiKey, baseUrl) {
-  if (pendingMetadata.size === 0) return;
-
-  const { libraries, libraryIdMap } = await fetchLibraryMap().catch(() => ({ libraries: [], libraryIdMap: new Map() }));
-  const libraryMap = new Map();
-  for (const lib of libraries) {
-    libraryMap.set(lib.CollectionId, lib);
-    if (lib.ItemId !== lib.CollectionId) libraryMap.set(lib.ItemId, lib);
-  }
-  const libraryChannels = getLibraryChannels();
-
-  let changed = false;
-  for (const [id, firstSeen] of [...pendingMetadata.entries()]) {
-    const aged = Date.now() - firstSeen >= METADATA_MAX_WAIT_MS;
-    const freshItem = await fetchItemDetails(id, apiKey, baseUrl).catch(() => null);
-
-    if (!freshItem) {
-      // Item no longer in Jellyfin (deleted/moved). Drop it once it has aged out.
-      if (aged) { pendingMetadata.delete(id); changed = true; }
-      continue;
-    }
-    if (!freshItem.Id) freshItem.Id = id;
-
-    if (!(await hasContent(freshItem, apiKey, baseUrl))) {
-      if (Date.now() - firstSeen >= EMPTY_SEASON_MAX_WAIT_MS) { pendingMetadata.delete(id); changed = true; }
-      continue;
-    }
-
-    const ready = await isMetadataReady(freshItem, apiKey, baseUrl);
-    if (ready || aged) {
-      if (!ready) {
-        logger.info(`[Jellyfin Poller] "${freshItem.Name}" still lacks full metadata after ~${Math.round(METADATA_MAX_WAIT_MS / 60000)} min – posting a basic notification`);
-      }
-      await doNotify(client, freshItem, apiKey, baseUrl, libraryMap, libraryIdMap, libraryChannels).catch((err) =>
-        logger.error(`[Jellyfin Poller] Pending notify failed for "${freshItem.Name}": ${err.message}`)
-      );
-      pendingMetadata.delete(id);
-      changed = true;
-    }
-  }
-  if (changed) savePendingMetadata();
 }
 
 export async function doNotify(client, item, apiKey, baseUrl, libraryMap, libraryIdMap, libraryChannels) {
@@ -844,7 +904,10 @@ export async function doNotify(client, item, apiKey, baseUrl, libraryMap, librar
 
   if (Object.keys(libraryChannels).length > 0) {
     try {
-      const rawLibraryId = await findLibraryByAncestors(item.Id, apiKey, baseUrl, libraryMap, itemType);
+      // All seasons and episodes of a series are in the same library.
+      const rawLibraryId = await cachedInPass(`library:${item.SeriesId || item.Id}`, () =>
+        findLibraryByAncestors(item.Id, apiKey, baseUrl, libraryMap, itemType)
+      );
       if (rawLibraryId) {
         const configLibraryId = resolveConfigLibraryId(rawLibraryId, libraryIdMap);
         channelId = resolveTargetChannel(configLibraryId, libraryChannels);
@@ -853,6 +916,7 @@ export async function doNotify(client, item, apiKey, baseUrl, libraryMap, librar
         }
       }
     } catch (err) {
+      if (err instanceof JellyfinUnavailableError) throw err;
       logger.debug(`[Jellyfin Poller] Library lookup failed for "${item.Name}": ${err.message}`);
     }
   }
@@ -877,6 +941,7 @@ export async function doNotify(client, item, apiKey, baseUrl, libraryMap, librar
 
   const channel = await client.channels.fetch(channelId).catch(() => null);
   if (!channel) {
+    if (client.isReady && !client.isReady()) throw new Error("Discord client is not connected");
     logger.warn(`[Jellyfin Poller] Cannot fetch channel ${channelId}`);
     return;
   }
@@ -901,7 +966,13 @@ export async function doNotify(client, item, apiKey, baseUrl, libraryMap, librar
 async function fetchParentSeries(item, itemType, apiKey, baseUrl) {
   if ((itemType !== "Season" && itemType !== "Episode") || !item.SeriesId) return null;
 
-  const seriesItem = await fetchItemDetails(item.SeriesId, apiKey, baseUrl);
+  const [seriesItem] = await cachedInPass(`series:${item.SeriesId}`, () =>
+    fetchItemsByIds([item.SeriesId], apiKey, baseUrl).catch((err) => {
+      if (err instanceof JellyfinUnavailableError) throw err; // retried later
+      logger.debug(`[Jellyfin Poller] Series lookup failed for "${item.Name}": ${err.message}`);
+      return [];
+    })
+  );
   const tmdbId = seriesItem?.ProviderIds?.Tmdb || seriesItem?.ProviderIds?.tmdb || null;
   if (!tmdbId) return null;
 

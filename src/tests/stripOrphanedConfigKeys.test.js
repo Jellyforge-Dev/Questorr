@@ -20,6 +20,7 @@ describe("stripOrphanedConfigKeys", () => {
       EMBED_COLOR_EPISODE_SINGLE: "#17b8c4",
       EMBED_COLOR_EPISODE_FEW: "#17b8c4",
       EMBED_COLOR_EPISODE_MANY: "#17b8c4",
+      JELLYFIN_AUTO_REFRESH: "true",
       SEERR_URL: "http://seerr.local:5055",
     };
     const changed = stripOrphanedConfigKeys(config);

@@ -286,7 +286,7 @@
     "daily_rec_interval_help": "How often to send a recommendation in minutes (default: 1440 = 24 hours)",
     "daily_rec_test": "Test Recommendation",
     "jellyfin_autodetect_title": "🔍 Auto-detect new content",
-    "jellyfin_autodetect_desc": "Questorr periodically checks Jellyfin for newly added movies and series — even ones <strong>not</strong> requested via Seerr. On first start, all existing content is silently recorded; notifications are only sent for content added after that.",
+    "jellyfin_autodetect_desc": "Questorr periodically checks Jellyfin for newly added movies and series — even ones <strong>not</strong> requested via Seerr. On first start, all existing content is silently recorded; notifications are only sent for content added after that. Questorr only reads from Jellyfin and never starts library scans, so Jellyfin has to detect new files itself (real-time monitoring or a scheduled scan).",
     "jellyfin_autodetect_interval_label": "Check interval (seconds)",
     "jellyfin_autodetect_interval_help": "How often Jellyfin is polled for new content. Default: 300 (= 5 minutes). <strong>0 = disabled.</strong>",
     "jellyfin_autodetect_types_label": "Notification types",
