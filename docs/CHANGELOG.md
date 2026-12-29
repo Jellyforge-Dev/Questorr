@@ -4,6 +4,18 @@
 
 ## English
 
+### 🚧 Unreleased
+
+#### ✨ New
+- Season and episode notifications from the Jellyfin poller now show the poster and backdrop of the show, a description and a *View on Seerr* button.
+
+#### 🐛 Fixes
+- The separate channels for episodes and seasons were neither saved by the dashboard nor used by the poller (#15).
+- The *Episodes*/*Seasons* checkboxes in the library list had no effect on save. They now stay in sync with the notification type checkboxes and no longer add a bogus `"on"` library.
+- Saved library channels could appear empty after a page reload and be overwritten by the next change.
+
+---
+
 ### 🛠️ v2.4.5
 
 #### 🐛 Fixes
@@ -271,6 +283,18 @@ The browser now warns before navigating away from the dashboard when there are u
 ---
 
 ## Deutsch
+
+### 🚧 Unveröffentlicht
+
+#### ✨ Neu
+- Staffel- und Episoden-Meldungen des Jellyfin-Pollers zeigen jetzt Poster und Hintergrundbild der Serie, eine Beschreibung und einen *In Seerr ansehen*-Button.
+
+#### 🐛 Fixes
+- Die eigenen Channels für Episoden und Staffeln wurden weder vom Dashboard gespeichert noch vom Poller verwendet (#15).
+- Die Checkboxen *Episodes*/*Seasons* in der Bibliotheksliste hatten beim Speichern keine Wirkung. Sie sind jetzt mit den Benachrichtigungstypen synchron und legen keine falsche Bibliothek `"on"` mehr an.
+- Gespeicherte Bibliotheks-Channels konnten nach dem Neuladen leer erscheinen und bei der nächsten Änderung überschrieben werden.
+
+---
 
 ### 🛠️ v2.4.5
 

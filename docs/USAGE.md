@@ -385,8 +385,8 @@ important ones for you.
 | `JELLYFIN_API_KEY` | `""` | Jellyfin API key. |
 | `JELLYFIN_SERVER_ID` | `""` | Jellyfin server ID (used for deep links). |
 | `JELLYFIN_CHANNEL_ID` | `""` | Final fallback channel for notifications. |
-| `JELLYFIN_EPISODE_CHANNEL_ID` | `""` | Channel for new-episode notifications. |
-| `JELLYFIN_SEASON_CHANNEL_ID` | `""` | Channel for new-season notifications. |
+| `JELLYFIN_EPISODE_CHANNEL_ID` | `""` | Channel for new-episode notifications from the Jellyfin poller. Applies to all libraries and overrides the library mapping; empty = normal routing. |
+| `JELLYFIN_SEASON_CHANNEL_ID` | `""` | Channel for new-season notifications from the Jellyfin poller. Same rules as above; does not affect Seerr request notifications. |
 | `JELLYFIN_NOTIFICATION_LIBRARIES` | `{}` | Map of Jellyfin library → Discord channel (routing). |
 | `JELLYFIN_NOTIFY_MOVIES` | `"true"` | Notify when a movie is added. |
 | `JELLYFIN_NOTIFY_SERIES` | `"true"` | Notify when a series is added. |

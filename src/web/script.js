@@ -918,18 +918,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
       }
       
-      // Initialize episodes/seasons notify values
-      const episodesNotifyInput = document.getElementById("JELLYFIN_NOTIFY_EPISODES");
-      const seasonsNotifyInput = document.getElementById("JELLYFIN_NOTIFY_SEASONS");
-      
-      if (episodesNotifyInput) {
-        // Set empty string if not configured, "true" if enabled
-        episodesNotifyInput.value = config.JELLYFIN_NOTIFY_EPISODES === "true" ? "true" : "";
-      }
-      if (seasonsNotifyInput) {
-        seasonsNotifyInput.value = config.JELLYFIN_NOTIFY_SEASONS === "true" ? "true" : "";
-      }
-      
       // Widget toggle: fetch real key and check if enabled
       if (widgetToggle) {
         const realKey = await fetchWidgetApiKey();
@@ -3122,6 +3110,9 @@ document.addEventListener("DOMContentLoaded", async () => {
               libraryChannels = {};
             }
 
+            // Older versions stored the episode/season checkboxes as a library "on"
+            delete libraryChannels.on;
+
             // If no libraries selected yet, enable all by default with default channel
             const allEnabled = Object.keys(libraryChannels).length === 0;
             const defaultChannel =
@@ -3164,10 +3155,8 @@ document.addEventListener("DOMContentLoaded", async () => {
               .join("");
 
             // Add TV Seasons and Episodes section
-            const episodesEnabled = (document.getElementById("JELLYFIN_NOTIFY_EPISODES") || {}).value === "true";
-            const seasonsEnabled = (document.getElementById("JELLYFIN_NOTIFY_SEASONS") || {}).value === "true";
-            const episodeChannel = (document.getElementById("JELLYFIN_EPISODE_CHANNEL_ID") || {}).value || "";
-            const seasonChannel = (document.getElementById("JELLYFIN_SEASON_CHANNEL_ID") || {}).value || "";
+            const episodesEnabled = !!document.getElementById("JELLYFIN_NOTIFY_EPISODES")?.checked;
+            const seasonsEnabled = !!document.getElementById("JELLYFIN_NOTIFY_SEASONS")?.checked;
 
             librariesList.innerHTML += `
               <div style="padding: 1rem 0.75rem 0.5rem; margin-top: 1rem; border-top: 1px solid var(--surface1);">
@@ -3178,7 +3167,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 <label class="library-label">
                   <input
                     type="checkbox"
-                    id="episodes-notify-checkbox"
+                    data-notify-type="JELLYFIN_NOTIFY_EPISODES"
                     class="library-checkbox"
                     ${episodesEnabled ? "checked" : ""}
                   />
@@ -3189,6 +3178,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 </label>
                 <select
                   id="episodes-channel-select"
+                  data-notify-select="JELLYFIN_NOTIFY_EPISODES"
                   class="library-channel-select"
                   ${!episodesEnabled ? "disabled" : ""}
                 >
@@ -3200,7 +3190,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 <label class="library-label">
                   <input
                     type="checkbox"
-                    id="seasons-notify-checkbox"
+                    data-notify-type="JELLYFIN_NOTIFY_SEASONS"
                     class="library-checkbox"
                     ${seasonsEnabled ? "checked" : ""}
                   />
@@ -3211,6 +3201,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 </label>
                 <select
                   id="seasons-channel-select"
+                  data-notify-select="JELLYFIN_NOTIFY_SEASONS"
                   class="library-channel-select"
                   ${!seasonsEnabled ? "disabled" : ""}
                 >
@@ -3224,7 +3215,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
             // Add change listeners to all checkboxes
             librariesList
-              .querySelectorAll(".library-checkbox")
+              .querySelectorAll(".library-checkbox:not([data-notify-type])")
               .forEach((cb) => {
                 cb?.addEventListener("change", (e) => {
                   const libraryId = e.target.value;
@@ -3240,36 +3231,26 @@ document.addEventListener("DOMContentLoaded", async () => {
 
             // Add change listeners to all channel selects
             librariesList
-              .querySelectorAll(".library-channel-select")
+              .querySelectorAll(".library-channel-select[data-library-id]")
               .forEach((select) => {
                 select.addEventListener("change", updateNotificationLibraries);
               });
 
-            // Add event listeners for Episodes and Seasons checkboxes
-            const episodesCheckbox = document.getElementById("episodes-notify-checkbox");
-            const seasonsCheckbox = document.getElementById("seasons-notify-checkbox");
-            const episodesSelect = document.getElementById("episodes-channel-select");
-            const seasonsSelect = document.getElementById("seasons-channel-select");
-
-            if (episodesCheckbox && episodesSelect) {
-              episodesCheckbox?.addEventListener("change", (e) => {
-                episodesSelect.disabled = !e.target.checked;
-                document.getElementById("JELLYFIN_NOTIFY_EPISODES").value = e.target.checked ? "true" : "";
+            // Episodes/Seasons rows mirror the "notification types" checkboxes,
+            // which are the ones that get saved
+            librariesList.querySelectorAll("[data-notify-type]").forEach((cb) => {
+              cb.addEventListener("change", () => {
+                const savedCheckbox = document.getElementById(cb.dataset.notifyType);
+                if (savedCheckbox) savedCheckbox.checked = cb.checked;
+                syncNotifyTypeRow(cb.dataset.notifyType);
               });
-              episodesSelect?.addEventListener("change", (e) => {
-                document.getElementById("JELLYFIN_EPISODE_CHANNEL_ID").value = e.target.value;
-              });
-            }
-
-            if (seasonsCheckbox && seasonsSelect) {
-              seasonsCheckbox?.addEventListener("change", (e) => {
-                seasonsSelect.disabled = !e.target.checked;
-                document.getElementById("JELLYFIN_NOTIFY_SEASONS").value = e.target.checked ? "true" : "";
-              });
-              seasonsSelect?.addEventListener("change", (e) => {
-                document.getElementById("JELLYFIN_SEASON_CHANNEL_ID").value = e.target.value;
-              });
-            }
+            });
+            document.getElementById("episodes-channel-select")?.addEventListener("change", (e) => {
+              document.getElementById("JELLYFIN_EPISODE_CHANNEL_ID").value = e.target.value;
+            });
+            document.getElementById("seasons-channel-select")?.addEventListener("change", (e) => {
+              document.getElementById("JELLYFIN_SEASON_CHANNEL_ID").value = e.target.value;
+            });
 
             // DON'T call updateNotificationLibraries() here - it would overwrite the saved config
             // The hidden input already has the correct value from fetchConfig()
@@ -3295,7 +3276,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // Populate channel dropdowns with available Discord channels
   async function populateLibraryChannelDropdowns(libraryChannels) {
-    const guildId = (document.getElementById("GUILD_ID") || {}).value || "";
+    // On page load the guild list may still be loading, so fall back to the saved id
+    const guildSelect = document.getElementById("GUILD_ID");
+    const guildId = guildSelect?.value || guildSelect?.dataset.savedValue || "";
     if (!guildId) {
       return; // Can't fetch channels without guild ID
     }
@@ -3381,7 +3364,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Update the hidden input with selected notification libraries (object format)
   function updateNotificationLibraries() {
     const checkboxes = librariesList.querySelectorAll(
-      ".library-checkbox:checked"
+      ".library-checkbox:not([data-notify-type]):checked"
     );
     const libraryChannels = {};
 
@@ -3462,8 +3445,6 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   async function loadDiscordChannels(guildId) {
     const channelSelect = document.getElementById("JELLYFIN_CHANNEL_ID");
-    const episodeChannelSelect = document.getElementById("JELLYFIN_EPISODE_CHANNEL_ID");
-    const seasonChannelSelect = document.getElementById("JELLYFIN_SEASON_CHANNEL_ID");
     const dailyRandomPickChannelSelect = document.getElementById("DAILY_RANDOM_PICK_CHANNEL_ID");
     const cleanupChannelSelect = document.getElementById("CLEANUP_ADVISOR_CHANNEL_ID");
 
@@ -3471,14 +3452,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (channelSelect) {
         channelSelect.innerHTML =
           `<option value="" data-i18n="config.select_server_first">${t('config.select_server_first') || 'Select a server first...'}</option>`;
-      }
-      if (episodeChannelSelect) {
-        episodeChannelSelect.innerHTML =
-          `<option value="" data-i18n="config.use_default_channel">${t('config.use_default_channel')}</option>`;
-      }
-      if (seasonChannelSelect) {
-        seasonChannelSelect.innerHTML =
-          `<option value="" data-i18n="config.use_default_channel">${t('config.use_default_channel')}</option>`;
       }
       if (dailyRandomPickChannelSelect) {
         dailyRandomPickChannelSelect.innerHTML =
@@ -3496,12 +3469,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     // Set loading state for all selects
     if (channelSelect) {
       channelSelect.innerHTML = `<option value="" data-i18n="config.loading_channels">${t('config.loading_channels') || 'Lade Kanäle...'}</option>`;
-    }
-    if (episodeChannelSelect) {
-      episodeChannelSelect.innerHTML = `<option value="" data-i18n="config.loading_channels">${t('config.loading_channels') || 'Lade Kanäle...'}</option>`;
-    }
-    if (seasonChannelSelect) {
-      seasonChannelSelect.innerHTML = `<option value="" data-i18n="config.loading_channels">${t('config.loading_channels') || 'Lade Kanäle...'}</option>`;
     }
     if (cleanupChannelSelect) {
       cleanupChannelSelect.innerHTML = `<option value="" data-i18n="config.loading_channels">${t('config.loading_channels') || 'Lade Kanäle...'}</option>`;
@@ -3539,48 +3506,6 @@ document.addEventListener("DOMContentLoaded", async () => {
           const currentValue = channelSelect.dataset.savedValue;
           if (currentValue) {
             channelSelect.value = currentValue;
-          }
-        }
-
-        // Populate episode channel select (optional)
-        if (episodeChannelSelect) {
-          episodeChannelSelect.innerHTML =
-            `<option value="" data-i18n="config.use_default_channel">${t('config.use_default_channel')}</option>`;
-          data.channels.forEach((channel) => {
-            const option = document.createElement("option");
-            option.value = channel.id;
-            let icon = "";
-            if (channel.type === "announcement") icon = " 📢";
-            else if (channel.type === "forum-thread") icon = " 🧵";
-            option.textContent = `#${channel.name}${icon}`;
-            episodeChannelSelect.appendChild(option);
-          });
-
-          // Restore saved value if exists
-          const currentValue = episodeChannelSelect.dataset.savedValue;
-          if (currentValue) {
-            episodeChannelSelect.value = currentValue;
-          }
-        }
-
-        // Populate season channel select (optional)
-        if (seasonChannelSelect) {
-          seasonChannelSelect.innerHTML =
-            `<option value="" data-i18n="config.use_default_channel">${t('config.use_default_channel')}</option>`;
-          data.channels.forEach((channel) => {
-            const option = document.createElement("option");
-            option.value = channel.id;
-            let icon = "";
-            if (channel.type === "announcement") icon = " 📢";
-            else if (channel.type === "forum-thread") icon = " 🧵";
-            option.textContent = `#${channel.name}${icon}`;
-            seasonChannelSelect.appendChild(option);
-          });
-
-          // Restore saved value if exists
-          const currentValue = seasonChannelSelect.dataset.savedValue;
-          if (currentValue) {
-            seasonChannelSelect.value = currentValue;
           }
         }
 
@@ -3670,14 +3595,6 @@ document.addEventListener("DOMContentLoaded", async () => {
           channelSelect.innerHTML =
             `<option value="" data-i18n="errors.loading_channels">${t('errors.loading_channels')}</option>`;
         }
-        if (episodeChannelSelect) {
-          episodeChannelSelect.innerHTML =
-            `<option value="" data-i18n="config.use_default_channel">${t('config.use_default_channel')}</option>`;
-        }
-        if (seasonChannelSelect) {
-          seasonChannelSelect.innerHTML =
-            `<option value="" data-i18n="config.use_default_channel">${t('config.use_default_channel')}</option>`;
-        }
         if (dailyRandomPickChannelSelect) {
           dailyRandomPickChannelSelect.innerHTML =
             `<option value="" data-i18n="config.select_channel">${t('config.select_channel') || 'Kanal auswählen...'}</option>`;
@@ -3691,14 +3608,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (channelSelect) {
         channelSelect.innerHTML =
           `<option value="" data-i18n="errors.loading_channels">${t('errors.loading_channels')}</option>`;
-      }
-      if (episodeChannelSelect) {
-        episodeChannelSelect.innerHTML =
-          `<option value="" data-i18n="config.use_default_channel">${t('config.use_default_channel')}</option>`;
-      }
-      if (seasonChannelSelect) {
-        seasonChannelSelect.innerHTML =
-          `<option value="" data-i18n="config.use_default_channel">${t('config.use_default_channel')}</option>`;
       }
       if (dailyRandomPickChannelSelect) {
         dailyRandomPickChannelSelect.innerHTML =
@@ -3719,22 +3628,12 @@ document.addEventListener("DOMContentLoaded", async () => {
         loadDiscordChannels(e.target.value);
       } else {
         const channelSelect = document.getElementById("JELLYFIN_CHANNEL_ID");
-        const episodeChannelSelect = document.getElementById("JELLYFIN_EPISODE_CHANNEL_ID");
-        const seasonChannelSelect = document.getElementById("JELLYFIN_SEASON_CHANNEL_ID");
         const dailyRandomPickChannelSelect = document.getElementById("DAILY_RANDOM_PICK_CHANNEL_ID");
         const cleanupChannelSelect2 = document.getElementById("CLEANUP_ADVISOR_CHANNEL_ID");
 
         if (channelSelect) {
           channelSelect.innerHTML =
             `<option value="" data-i18n="config.select_server_first">${t('config.select_server_first') || 'Select a server first...'}</option>`;
-        }
-        if (episodeChannelSelect) {
-          episodeChannelSelect.innerHTML =
-            `<option value="" data-i18n="config.use_default_channel">${t('config.use_default_channel')}</option>`;
-        }
-        if (seasonChannelSelect) {
-          seasonChannelSelect.innerHTML =
-            `<option value="" data-i18n="config.use_default_channel">${t('config.use_default_channel')}</option>`;
         }
         if (dailyRandomPickChannelSelect) {
           dailyRandomPickChannelSelect.innerHTML =
@@ -3814,26 +3713,17 @@ document.addEventListener("DOMContentLoaded", async () => {
   updateDiscordInviteLinks();
 
   // --- Episodes and Seasons Notification Controls ---
-  const episodesCheckbox = document.getElementById("JELLYFIN_NOTIFY_EPISODES_CHECKBOX");
-  const seasonsCheckbox = document.getElementById("JELLYFIN_NOTIFY_SEASONS_CHECKBOX");
-  const episodeChannelSelect = document.getElementById("JELLYFIN_EPISODE_CHANNEL_ID");
-  const seasonChannelSelect = document.getElementById("JELLYFIN_SEASON_CHANNEL_ID");
-  const episodesHidden = document.getElementById("JELLYFIN_NOTIFY_EPISODES");
-  const seasonsHidden = document.getElementById("JELLYFIN_NOTIFY_SEASONS");
-
-  if (episodesCheckbox && episodeChannelSelect && episodesHidden) {
-    episodesCheckbox?.addEventListener("change", (e) => {
-      episodeChannelSelect.disabled = !e.target.checked;
-      episodesHidden.value = e.target.checked ? "true" : "false";
-    });
+  function syncNotifyTypeRow(notifyKey) {
+    const enabled = !!document.getElementById(notifyKey)?.checked;
+    const rowCheckbox = document.querySelector(`[data-notify-type="${notifyKey}"]`);
+    const rowSelect = document.querySelector(`[data-notify-select="${notifyKey}"]`);
+    if (rowCheckbox) rowCheckbox.checked = enabled;
+    if (rowSelect) rowSelect.disabled = !enabled;
   }
 
-  if (seasonsCheckbox && seasonChannelSelect && seasonsHidden) {
-    seasonsCheckbox?.addEventListener("change", (e) => {
-      seasonChannelSelect.disabled = !e.target.checked;
-      seasonsHidden.value = e.target.checked ? "true" : "false";
-    });
-  }
+  ["JELLYFIN_NOTIFY_EPISODES", "JELLYFIN_NOTIFY_SEASONS"].forEach((notifyKey) => {
+    document.getElementById(notifyKey)?.addEventListener("change", () => syncNotifyTypeRow(notifyKey));
+  });
 
   // --- User Mappings ---
   let seerrUsers = [];

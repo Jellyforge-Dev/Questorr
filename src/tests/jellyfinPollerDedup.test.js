@@ -4,6 +4,7 @@ const markPosted = vi.fn();
 const shouldPost = vi.fn(() => ({ post: true }));
 const checkMediaStatus = vi.fn();
 const axiosGet = vi.fn();
+const showSeerr = vi.fn(() => true);
 
 vi.mock("../utils/notificationDispatcher.js", () => ({ markPosted, shouldPost }));
 vi.mock("../api/seerr.js", () => ({ checkMediaStatus }));
@@ -11,7 +12,7 @@ vi.mock("axios", () => ({ default: { get: axiosGet } }));
 // buildButtons dynamically imports seerrWebhook for the button matrix — stub it
 // so the heavy module (and its side effects) never load during the test.
 vi.mock("../../seerrWebhook.js", () => ({
-  getEventButtons: () => ({ showWatch: false, showImdb: false, showLetterboxd: false }),
+  getEventButtons: () => ({ showSeerr: showSeerr(), showWatch: false, showImdb: false, showLetterboxd: false }),
 }));
 vi.mock("../utils/logger.js", () => ({
   default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -26,6 +27,8 @@ function makeClient(send) {
 beforeEach(() => {
   vi.clearAllMocks();
   delete process.env.TMDB_API_KEY; // keep buildEmbed offline (no axios)
+  delete process.env.JELLYFIN_EPISODE_CHANNEL_ID;
+  delete process.env.JELLYFIN_SEASON_CHANNEL_ID;
   process.env.JELLYFIN_CHANNEL_ID = "chan-1";
 });
 
@@ -196,5 +199,107 @@ describe("jellyfinPoller doNotify → Seerr-tracked dedup (#3)", () => {
 
     expect(checkMediaStatus).not.toHaveBeenCalled();
     expect(send).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("jellyfinPoller episode/season channel overrides", () => {
+  const episode = { Type: "Episode", Name: "Pilot", Id: "jf-ep", IndexNumber: 1, ParentIndexNumber: 1, ProviderIds: {} };
+  const season = { Type: "Season", Name: "Season 2", Id: "jf-se", IndexNumber: 2, ProviderIds: {} };
+
+  beforeEach(() => {
+    process.env.JELLYFIN_EPISODE_CHANNEL_ID = "chan-episodes";
+    process.env.JELLYFIN_SEASON_CHANNEL_ID = "chan-seasons";
+  });
+  afterEach(() => {
+    delete process.env.JELLYFIN_EPISODE_CHANNEL_ID;
+    delete process.env.JELLYFIN_SEASON_CHANNEL_ID;
+  });
+
+  async function channelFor(item) {
+    const client = makeClient(vi.fn(async () => ({ id: "m" })));
+    await doNotify(client, item, "key", "http://jf", new Map(), new Map(), {});
+    return client.channels.fetch.mock.calls[0][0];
+  }
+
+  it("routes each type to its own channel", async () => {
+    expect(await channelFor(episode)).toBe("chan-episodes");
+    expect(await channelFor(season)).toBe("chan-seasons");
+  });
+
+  it("leaves movies and series on the default channel", async () => {
+    expect(await channelFor({ Type: "Series", Name: "Show", Id: "s", ProviderIds: {} })).toBe("chan-1");
+    expect(await channelFor({ Type: "Movie", Name: "Film", Id: "f", ProviderIds: {} })).toBe("chan-1");
+  });
+
+  it("uses the default channel when the override is empty", async () => {
+    process.env.JELLYFIN_EPISODE_CHANNEL_ID = "";
+    expect(await channelFor(episode)).toBe("chan-1");
+  });
+});
+
+describe("jellyfinPoller season/episode artwork and Seerr link", () => {
+  const season = {
+    Type: "Season", Name: "Staffel 3", Id: "jf-s3", SeriesId: "jf-show", SeriesName: "110 Hannover",
+    IndexNumber: 3, DateCreated: "2026-11-04T10:00:00Z", ProviderIds: { Tmdb: "999001" },
+  };
+  const show = {
+    id: 4242, name: "110 Hannover", poster_path: "/show.jpg", backdrop_path: "/backdrop.jpg",
+    overview: "Series overview.", first_air_date: "2024-01-01",
+    seasons: [{ season_number: 3, poster_path: "/season3.jpg", overview: "Season overview." }],
+  };
+
+  beforeEach(() => {
+    process.env.TMDB_API_KEY = "REPLACE_ME";
+    process.env.SEERR_URL = "http://seerr";
+    axiosGet.mockImplementation(async (url) => {
+      if (url === "http://jf/Items/jf-show") return { data: { Id: "jf-show", ProviderIds: { Tmdb: "4242" } } };
+      if (url.endsWith("/tv/4242")) return { data: show };
+      throw new Error(`unexpected url ${url}`);
+    });
+  });
+  afterEach(() => {
+    delete process.env.TMDB_API_KEY;
+    delete process.env.SEERR_URL;
+    axiosGet.mockReset();
+  });
+
+  async function sent(item) {
+    const send = vi.fn(async () => ({ id: "m" }));
+    await doNotify(makeClient(send), item, "key", "http://jf", new Map(), new Map(), {});
+    return send.mock.calls[0][0];
+  }
+
+  it("shows season poster, series backdrop and a Seerr link to the series", async () => {
+    const msg = await sent(season);
+    const embed = msg.embeds[0].data;
+    expect(embed.thumbnail.url).toContain("/season3.jpg");
+    expect(embed.image.url).toContain("/backdrop.jpg");
+    expect(embed.description).toBe("Season overview.");
+    expect(msg.components[0].components[0].data.url).toBe("http://seerr/tv/4242");
+  });
+
+  it("falls back to the series poster but keeps the episode's own overview", async () => {
+    const embed = (await sent({
+      ...season, Type: "Episode", Name: "Folge 1", ParentIndexNumber: 9, IndexNumber: 1, Overview: "Episode overview.",
+    })).embeds[0].data;
+    expect(embed.thumbnail.url).toContain("/show.jpg");
+    expect(embed.description).toBe("Episode overview.");
+  });
+
+  it("omits the Seerr button when it is disabled", async () => {
+    showSeerr.mockReturnValueOnce(false);
+    expect((await sent(season)).components).toBeUndefined();
+  });
+
+  it("still posts the basic notification when the series lookup fails", async () => {
+    axiosGet.mockRejectedValue(new Error("offline"));
+    const msg = await sent(season);
+    expect(msg.embeds[0].data.title).toContain("110 Hannover");
+    expect(msg.components).toBeUndefined();
+  });
+
+  it("keeps the item's own TMDB id for dedup", async () => {
+    await sent(season);
+    expect(markPosted).toHaveBeenCalledWith(expect.objectContaining({ tmdbId: "999001", seasonNumber: 3 }));
   });
 });

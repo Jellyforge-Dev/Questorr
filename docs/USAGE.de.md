@@ -396,8 +396,8 @@ der Dashboard-Assistent setzt die wichtigen für dich.
 | `JELLYFIN_API_KEY` | `""` | Jellyfin-API-Key. |
 | `JELLYFIN_SERVER_ID` | `""` | Jellyfin-Server-ID (für Deep-Links). |
 | `JELLYFIN_CHANNEL_ID` | `""` | Letzter Rückfall-Channel für Benachrichtigungen. |
-| `JELLYFIN_EPISODE_CHANNEL_ID` | `""` | Channel für Neue-Episode-Benachrichtigungen. |
-| `JELLYFIN_SEASON_CHANNEL_ID` | `""` | Channel für Neue-Staffel-Benachrichtigungen. |
+| `JELLYFIN_EPISODE_CHANNEL_ID` | `""` | Channel für neue Episoden, die der Jellyfin-Poller meldet. Gilt für alle Bibliotheken und hat Vorrang vor der Bibliotheks-Zuordnung; leer = normales Routing. |
+| `JELLYFIN_SEASON_CHANNEL_ID` | `""` | Channel für neue Staffeln, die der Jellyfin-Poller meldet. Gleiche Regeln wie oben; betrifft keine Seerr-Anfrage-Meldungen. |
 | `JELLYFIN_NOTIFICATION_LIBRARIES` | `{}` | Zuordnung Jellyfin-Bibliothek → Discord-Channel (Routing). |
 | `JELLYFIN_NOTIFY_MOVIES` | `"true"` | Benachrichtigen, wenn ein Film hinzukommt. |
 | `JELLYFIN_NOTIFY_SERIES` | `"true"` | Benachrichtigen, wenn eine Serie hinzukommt. |

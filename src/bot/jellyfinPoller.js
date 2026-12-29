@@ -21,6 +21,8 @@
  *   JELLYFIN_NOTIFY_EPISODES        "true" / "false"
  *   JELLYFIN_NOTIFICATION_LIBRARIES { libraryId: channelId, … }
  *   JELLYFIN_CHANNEL_ID             fallback channel when no library mapping matches
+ *   JELLYFIN_EPISODE_CHANNEL_ID     overrides all of the above for episodes
+ *   JELLYFIN_SEASON_CHANNEL_ID      overrides all of the above for seasons
  */
 
 import { readFileSync, writeFileSync, existsSync, renameSync } from "fs";
@@ -34,7 +36,7 @@ import {
 } from "discord.js";
 import logger from "../utils/logger.js";
 import { t, tNotif } from "../utils/botStrings.js";
-import { isValidUrl } from "../utils/url.js";
+import { isValidUrl, buildSeerrUrl } from "../utils/url.js";
 import { setEmbedImage, setEmbedThumbnail } from "../utils/embedImages.js";
 import { shouldPost, markPosted } from "../utils/notificationDispatcher.js";
 import { checkMediaStatus } from "../api/seerr.js";
@@ -53,7 +55,7 @@ import {
   resolveTargetChannel,
 } from "../jellyfin/libraryResolver.js";
 import { findLibraryByAncestors, fetchLatestAdditions, fetchItemsAddedSince, scanAllItemsForUnseen, seedAllItemIds, fetchItemDetails, jellyfinAuthHeaders } from "../api/jellyfin.js";
-import { findBestBackdrop, tmdbResolveJellyfinItem } from "../api/tmdb.js";
+import { findBestBackdrop, tmdbGetDetails, tmdbResolveJellyfinItem } from "../api/tmdb.js";
 import { CONFIG_PATH } from "../utils/configFile.js";
 
 // ─── State ────────────────────────────────────────────────────────────────────
@@ -151,8 +153,8 @@ function savePendingMetadata() {
 const TYPE_SETTINGS = {
   Movie:   { envKey: "JELLYFIN_NOTIFY_MOVIES",   emoji: "🎬", color: "#1ec8a0", label: "Film" },
   Series:  { envKey: "JELLYFIN_NOTIFY_SERIES",    emoji: "📺", color: "#1ec8a0", label: "Serie" },
-  Season:  { envKey: "JELLYFIN_NOTIFY_SEASONS",   emoji: "📀", color: "#17b8c4", label: "Staffel" },
-  Episode: { envKey: "JELLYFIN_NOTIFY_EPISODES",  emoji: "▶️",  color: "#17b8c4", label: "Episode" },
+  Season:  { envKey: "JELLYFIN_NOTIFY_SEASONS",   channelEnvKey: "JELLYFIN_SEASON_CHANNEL_ID",  emoji: "📀", color: "#17b8c4", label: "Staffel" },
+  Episode: { envKey: "JELLYFIN_NOTIFY_EPISODES",  channelEnvKey: "JELLYFIN_EPISODE_CHANNEL_ID", emoji: "▶️",  color: "#17b8c4", label: "Episode" },
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -832,13 +834,20 @@ export async function doNotify(client, item, apiKey, baseUrl, libraryMap, librar
   // Fallback channel
   if (!channelId) channelId = process.env.JELLYFIN_CHANNEL_ID || null;
 
+  const overrideChannelId = typeSettings.channelEnvKey && process.env[typeSettings.channelEnvKey];
+  if (overrideChannelId) {
+    channelId = overrideChannelId;
+    logger.info(`[Jellyfin Poller] ${itemType} override → channel ${channelId}`);
+  }
+
   if (!channelId) {
     logger.debug(`[Jellyfin Poller] No channel for "${item.Name}" – skipping`);
     return;
   }
 
-  const embed   = await buildEmbed(item, itemType, tmdbId, imdbId, tmdbType, typeSettings, baseUrl);
-  const buttons = await buildButtons(item, itemType, imdbId, baseUrl);
+  const series  = await fetchParentSeries(item, itemType, apiKey, baseUrl);
+  const embed   = await buildEmbed(item, itemType, tmdbId, imdbId, tmdbType, typeSettings, baseUrl, series);
+  const buttons = await buildButtons(item, itemType, imdbId, baseUrl, series);
 
   const channel = await client.channels.fetch(channelId).catch(() => null);
   if (!channel) {
@@ -858,9 +867,29 @@ export async function doNotify(client, item, apiKey, baseUrl, libraryMap, librar
   markPosted({ eventType: "MEDIA_AVAILABLE", tmdbId, mediaType: tmdbType, source: "jellyfin-poller", title: item.Name, channelId, seasonNumber });
 }
 
+// ─── Parent series (seasons/episodes) ─────────────────────────────────────────
+
+// A season's or episode's own TMDB id (if any) does not identify the show, so
+// artwork and the Seerr link need the id of the parent series. Display only:
+// dedup keeps using the item's own id.
+async function fetchParentSeries(item, itemType, apiKey, baseUrl) {
+  if ((itemType !== "Season" && itemType !== "Episode") || !item.SeriesId) return null;
+
+  const seriesItem = await fetchItemDetails(item.SeriesId, apiKey, baseUrl);
+  const tmdbId = seriesItem?.ProviderIds?.Tmdb || seriesItem?.ProviderIds?.tmdb || null;
+  if (!tmdbId) return null;
+
+  const details = process.env.TMDB_API_KEY
+    ? await tmdbGetDetails(tmdbId, "tv", process.env.TMDB_API_KEY).catch(() => null)
+    : null;
+  const seasonNumber = itemType === "Season" ? item.IndexNumber : item.ParentIndexNumber;
+  const season = details?.seasons?.find((s) => s.season_number === seasonNumber) || null;
+  return { tmdbId, details, season };
+}
+
 // ─── Embed Builder ────────────────────────────────────────────────────────────
 
-async function buildEmbed(item, itemType, tmdbId, imdbId, tmdbType, typeSettings, baseUrl) {
+async function buildEmbed(item, itemType, tmdbId, imdbId, tmdbType, typeSettings, baseUrl, series) {
   const year = item.ProductionYear || null;
 
   let title = item.Name || "Unbekannter Titel";
@@ -894,7 +923,7 @@ async function buildEmbed(item, itemType, tmdbId, imdbId, tmdbType, typeSettings
   // item's ProviderIds.Tmdb actually being a TMDB *collection* id (a separate
   // id namespace from movie/tv) rather than blindly trusting it and showing
   // a wrong poster/overview for the notification.
-  let tmdbData = null;
+  let tmdbData = series?.details || null;
   if (tmdbId && process.env.TMDB_API_KEY && (itemType === "Movie" || itemType === "Series")) {
     try {
       const resolved = await tmdbResolveJellyfinItem(tmdbId, tmdbType, process.env.TMDB_API_KEY, year, item.Name);
@@ -902,8 +931,9 @@ async function buildEmbed(item, itemType, tmdbId, imdbId, tmdbType, typeSettings
     } catch (_) { /* non-fatal */ }
   }
 
-  if (tmdbData?.poster_path) {
-    setEmbedThumbnail(embed, `https://image.tmdb.org/t/p/w500${tmdbData.poster_path}`);
+  const posterPath = series?.season?.poster_path || tmdbData?.poster_path;
+  if (posterPath) {
+    setEmbedThumbnail(embed, `https://image.tmdb.org/t/p/w500${posterPath}`);
   }
 
   if (tmdbData) {
@@ -911,7 +941,9 @@ async function buildEmbed(item, itemType, tmdbId, imdbId, tmdbType, typeSettings
     if (backdrop) setEmbedImage(embed, `https://image.tmdb.org/t/p/w1280${backdrop}`);
   }
 
-  let overview = tmdbData?.overview || item.Overview || null;
+  let overview = series
+    ? item.Overview || (itemType === "Season" && series.season?.overview) || tmdbData?.overview || null
+    : tmdbData?.overview || item.Overview || null;
   if (!overview) {
     // Round 10: ensure the embed always has SOMETHING to show — even when
     // Jellyfin's metadata-scan failed to populate Overview/Genres/etc. (poor
@@ -938,7 +970,9 @@ async function buildEmbed(item, itemType, tmdbId, imdbId, tmdbType, typeSettings
               || (Array.isArray(item.Genres) ? item.Genres.join(", ") : null);
   if (genres) fields.push({ name: t("label_genre"), value: genres, inline: true });
 
-  const rating = tmdbData?.vote_average ?? item.CommunityRating;
+  const rating = series
+    ? item.CommunityRating || tmdbData?.vote_average
+    : tmdbData?.vote_average ?? item.CommunityRating;
   if (rating) fields.push({ name: t("label_rating"), value: `⭐ ${Number(rating).toFixed(1)}/10`, inline: true });
 
   if (fields.length > 0) embed.addFields(...fields);
@@ -948,7 +982,7 @@ async function buildEmbed(item, itemType, tmdbId, imdbId, tmdbType, typeSettings
 
 // ─── Button Builder ───────────────────────────────────────────────────────────
 
-async function buildButtons(item, itemType, imdbId, baseUrl) {
+async function buildButtons(item, itemType, imdbId, baseUrl, series) {
   const components = [];
   const serverId = process.env.JELLYFIN_SERVER_ID || "";
   const jfBase = (baseUrl || "").replace(/\/$/, "");
@@ -956,10 +990,11 @@ async function buildButtons(item, itemType, imdbId, baseUrl) {
   // Read button visibility from the central per-event matrix (NOTIF_BUTTONS_MEDIA_AVAILABLE).
   // Legacy JELLYFIN_POLLER_SHOW_BUTTON_* keys are kept as overrides for backward compat:
   // if they are explicitly set, they take priority over the matrix value.
-  let showWatch, showImdb, showLetterboxd;
+  let showSeerr, showWatch, showImdb, showLetterboxd;
   try {
     const { getEventButtons } = await import("../../seerrWebhook.js");
     const btns = getEventButtons("MEDIA_AVAILABLE", "CHANNEL");
+    showSeerr      = btns.showSeerr;
     showWatch      = process.env.JELLYFIN_POLLER_SHOW_BUTTON_WATCH      !== undefined
                        ? process.env.JELLYFIN_POLLER_SHOW_BUTTON_WATCH !== "false"
                        : btns.showWatch;
@@ -971,9 +1006,19 @@ async function buildButtons(item, itemType, imdbId, baseUrl) {
                        : btns.showLetterboxd;
   } catch {
     // Fallback to global toggles if import fails
+    showSeerr      = process.env.EMBED_SHOW_BUTTON_SEERR       !== "false";
     showWatch      = process.env.EMBED_SHOW_BUTTON_WATCH       !== "false";
     showImdb       = process.env.EMBED_SHOW_BUTTON_IMDB        !== "false";
     showLetterboxd = process.env.EMBED_SHOW_BUTTON_LETTERBOXD  !== "false";
+  }
+
+  if (showSeerr && series) {
+    const seerrUrl = buildSeerrUrl("tv", series.tmdbId);
+    if (isValidUrl(seerrUrl)) {
+      components.push(
+        new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(t("btn_view_seerr")).setURL(seerrUrl)
+      );
+    }
   }
 
   if (showWatch && jfBase && item.Id) {
