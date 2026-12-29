@@ -204,7 +204,7 @@
     "jellyfin_note_text": "Questorr usa internamente la API de Jellyfin para determinar el canal de Discord correcto para las notificaciones de Seerr.",
     "jellyfin_note_text2": "La asignación de biblioteca a canal se configura en la pestaña 2. Seerr → Canales de notificación de Seerr.",
     "jellyfin_retry_label": "Retraso de reintento (segundos)",
-    "jellyfin_retry_help": "Cuando un nuevo elemento está disponible, es posible que Jellyfin aún no lo haya escaneado. Questorr reintentará la búsqueda en la biblioteca tras este retraso (hasta 3 veces). Pon 0 para desactivarlo. Máximo: 600s (10 min).",
+    "jellyfin_retry_help": "Cuando un nuevo elemento está disponible, es posible que Jellyfin aún no lo haya escaneado. Questorr vuelve a buscarlo tras este retraso y después a intervalos crecientes (hasta 30 minutos) durante 6 horas. Cuando lo encuentra, añade el botón para verlo y corrige el canal. Pon 0 para desactivarlo. Máx.: 600s (10 min).",
     "jellyfin_autofill": "Se rellena automáticamente al hacer clic en el botón de prueba.",
     "mappings_section": "Asignación de usuarios",
     "mappings_desc": "Vincula usuarios de Discord con sus cuentas de Seerr. Las solicitudes de Discord se asociarán con la cuenta de Seerr correspondiente.",

@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const fetchRequests = vi.fn();
 
 vi.mock("../api/seerr.js", () => ({ fetchRequests }));
-vi.mock("../api/jellyfin.js", () => ({ findJellyfinItemByTmdbId: vi.fn() }));
+vi.mock("../jellyfin/mediaIndex.js", () => ({ findJellyfinItemByTmdbId: vi.fn() }));
 vi.mock("../bot/helpers.js", () => ({
   getSeerrUrl: vi.fn(() => "http://seerr"),
   getSeerrApiKey: vi.fn(() => "key"),

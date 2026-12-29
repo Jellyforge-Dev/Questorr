@@ -2,7 +2,7 @@ import { t } from "../../utils/botStrings.js";
 import { EmbedBuilder, ButtonBuilder, ButtonStyle, ActionRowBuilder } from "discord.js";
 import * as tmdbApi from "../../api/tmdb.js";
 import * as seerrApi from "../../api/seerr.js";
-import { findJellyfinItemByTmdbId } from "../../api/jellyfin.js";
+import { findJellyfinItemByTmdbId } from "../../jellyfin/mediaIndex.js";
 import { buildSeerrUrl, buildJellyfinUrl, getTmdbApiKey, getSeerrUrl, getSeerrApiKey, parseButtonConfig } from "../helpers.js";
 import { isValidUrl } from "../../utils/url.js";
 import { setEmbedThumbnail } from "../../utils/embedImages.js";
@@ -78,7 +78,7 @@ export async function handleRecommendCommand(interaction) {
         if (jellyfinApiKey && jellyfinBaseUrl) {
           try {
             jellyfinItemId = await findJellyfinItemByTmdbId(
-              String(id), type, title, jellyfinApiKey, jellyfinBaseUrl
+              String(id), type, jellyfinApiKey, jellyfinBaseUrl
             );
             available = !!jellyfinItemId;
           } catch (err) {

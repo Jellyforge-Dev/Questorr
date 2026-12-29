@@ -699,7 +699,7 @@
                           style="width:100%; padding:0.75rem; border-radius:8px; border:1px solid var(--surface1); background:var(--surface0); color:var(--text); font-size:1rem;"
                         />
                         <div class="form-text" data-i18n="config.jellyfin_retry_help">
-                          When a new item is available, Jellyfin may not have scanned it yet. Questorr will retry the library lookup after this delay (up to 3 times). Set to 0 to disable. Max: 600s (10 min).
+                          When a new item is available, Jellyfin may not have scanned it yet. Questorr looks again after this delay, then at increasing intervals (up to 30 minutes) for 6 hours. Once found, it adds the &quot;Watch Now&quot; button and corrects the channel. Set to 0 to disable. Max: 600s (10 min).
                         </div>
                       </div>
 

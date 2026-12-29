@@ -1,63 +1,220 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from "vitest";
+import fs from "fs";
+import os from "os";
+import path from "path";
+import { createFakeJellyfin } from "./helpers/fakeJellyfin.js";
 
-const allSeries = vi.fn();
-const updateSeasonCount = vi.fn();
-const countSeriesSeasonsInJellyfin = vi.fn();
-
-vi.mock("../utils/subscriptionStore.js", () => ({ allSeries, updateSeasonCount }));
-vi.mock("../api/jellyfin.js", () => ({ countSeriesSeasonsInJellyfin }));
-vi.mock("../utils/botStrings.js", () => ({ t: (k, v) => (v ? `${k}:${v.title}:${v.season}` : k) }));
+const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "questorr-subpoll-"));
+const STORE = path.join(TMP_DIR, "subscription-store.json");
+let jf;
+vi.mock("axios", () => ({ default: { get: (...args) => jf.axios.get(...args), post: (...args) => jf.axios.post(...args) } }));
+vi.mock("../utils/configFile.js", () => ({ CONFIG_PATH: path.join(TMP_DIR, "config.json") }));
+vi.mock("../utils/botStrings.js", () => ({ t: (k, v) => (v ? `${v.title}: ${v.season}` : k) }));
 vi.mock("../utils/logger.js", () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
+vi.mock("../bot/botState.js", () => ({ botState: { discordClient: null } }));
 
-const { checkNewSeasons } = await import("../bot/subscriptionPoller.js");
+const store = await import("../utils/subscriptionStore.js");
+const { botState } = await import("../bot/botState.js");
+const { checkNewSeasons, startSubscriptionPoller, stopSubscriptionPoller } = await import("../bot/subscriptionPoller.js");
+const { handleSubscribeCommand } = await import("../bot/commands/subscribe.js");
+const { resetMediaIndex } = await import("../jellyfin/mediaIndex.js");
 
-function makeClient(send) {
-  return { users: { fetch: vi.fn(async () => ({ send })) } };
+const HOUR = 60 * 60_000;
+let dms;
+let sendDm;
+const client = { users: { fetch: async (id) => ({ send: (text) => sendDm(id, text) }) } };
+const check = () => { vi.advanceTimersByTime(HOUR); return checkNewSeasons(client); };
+const stored = () => JSON.parse(fs.readFileSync(STORE, "utf-8")).series;
+/** Subscriptions as written by v2.4.5 and older. */
+function loadOldStore(...subs) {
+  fs.writeFileSync(STORE, JSON.stringify({ series: subs.map((s) => ({ discordUserId: "u1", tmdbId: 1, title: "Show", seasonCount: 0, ...s })), weekly: ["u9"] }));
+  store.load();
 }
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  process.env.JELLYFIN_API_KEY = "key";
-  process.env.JELLYFIN_BASE_URL = "http://jf";
+const subscribe = (userId = "u1") => handleSubscribeCommand({
+  user: { id: userId },
+  options: { getSubcommand: () => "series", getString: () => "1|tv|Show" },
+  deferReply: async () => {}, editReply: async () => {},
 });
 
-describe("checkNewSeasons", () => {
-  it("DMs the subscriber and bumps the baseline when a new season appears", async () => {
-    allSeries.mockReturnValue([{ discordUserId: "u1", tmdbId: 1399, title: "GoT", seasonCount: 7 }]);
-    countSeriesSeasonsInJellyfin.mockResolvedValue(8);
-    const send = vi.fn();
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-01-10T12:00:00Z") });
+  Object.assign(process.env, { JELLYFIN_API_KEY: "key", JELLYFIN_BASE_URL: "http://jf", SUBSCRIPTION_POLL_INTERVAL_MINUTES: "60", TMDB_API_KEY: "tmdb" });
+  jf = createFakeJellyfin();
+  jf.addSeries("first", "Aaa", 2001, { Tmdb: "39340" }, [1]);
+  jf.addSeries("show", "Show", 2020, { Tmdb: "1" }, [1, 2, 3]);
+  resetMediaIndex();
+  store.clear();
+  dms = [];
+  sendDm = async (id, text) => { dms.push(`${id} ${text}`); };
+});
+afterEach(() => { stopSubscriptionPoller(); vi.useRealTimers(); });
+afterAll(() => fs.rmSync(TMP_DIR, { recursive: true, force: true }));
 
-    await checkNewSeasons(makeClient(send));
-
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(updateSeasonCount).toHaveBeenCalledWith("u1", 1399, 8);
+describe("subscriptions from before v2.4.6", () => {
+  it("are kept and brought up to date without a DM", async () => {
+    loadOldStore({}, { discordUserId: "u2", seasonCount: 2 }, { tmdbId: 39340, title: "Aaa" });
+    await check();
+    await check();
+    expect(dms).toEqual([]);
+    expect(stored()).toEqual([
+      { discordUserId: "u1", tmdbId: 1, title: "Show", seasonCount: 3, seasons: [1, 2, 3] },
+      { discordUserId: "u2", tmdbId: 1, title: "Show", seasonCount: 3, seasons: [1, 2, 3] },
+      { discordUserId: "u1", tmdbId: 39340, title: "Aaa", seasonCount: 1, seasons: [1] },
+    ]);
+    expect(store.getWeeklyUsers()).toEqual(["u9"]);
   });
 
-  it("does nothing when the season count is unchanged", async () => {
-    allSeries.mockReturnValue([{ discordUserId: "u1", tmdbId: 1399, title: "GoT", seasonCount: 8 }]);
-    countSeriesSeasonsInJellyfin.mockResolvedValue(8);
-    const send = vi.fn();
-
-    await checkNewSeasons(makeClient(send));
-
-    expect(send).not.toHaveBeenCalled();
-    expect(updateSeasonCount).not.toHaveBeenCalled();
+  it("report the next new season exactly once, also after a restart", async () => {
+    loadOldStore({}, { discordUserId: "u2" });
+    await check();
+    jf.addSeason("show", 4);
+    await check();
+    store.load();
+    resetMediaIndex();
+    await check();
+    expect(dms).toEqual(["u1 Show: 4", "u2 Show: 4"]);
   });
 
-  it("skips when the series is not (yet) in the library (null count)", async () => {
-    allSeries.mockReturnValue([{ discordUserId: "u1", tmdbId: 1399, title: "GoT", seasonCount: 7 }]);
-    countSeriesSeasonsInJellyfin.mockResolvedValue(null);
-    const send = vi.fn();
+  it.each([
+    ["before anything was read", (r) => r.includeitemtypes === "Movie,Series"],
+    ["while reading the seasons", (r) => r.includeitemtypes === "Season"],
+    ["while checking the episodes", (r) => r.includeitemtypes === "Episode"],
+  ])("stay untouched when Jellyfin fails %s", async (_label, matches) => {
+    loadOldStore({});
+    const before = fs.readFileSync(STORE, "utf-8");
+    const get = jf.axios.get;
+    jf.axios.get = async (url, config) => {
+      const lower = Object.fromEntries(Object.entries(config.params || {}).map(([k, v]) => [k.toLowerCase(), v]));
+      if (matches(lower)) throw jf.httpError(503);
+      return get(url, config);
+    };
+    await check();
+    expect(fs.readFileSync(STORE, "utf-8")).toBe(before);
+    expect(store.allSeries()[0].seasons).toBeUndefined();
 
-    await checkNewSeasons(makeClient(send));
-
-    expect(send).not.toHaveBeenCalled();
-    expect(updateSeasonCount).not.toHaveBeenCalled();
+    jf.axios.get = get;
+    await check();
+    expect(dms).toEqual([]);
+    expect(store.allSeries()[0].seasons).toEqual([1, 2, 3]);
   });
 
-  it("is a no-op without a client", async () => {
-    allSeries.mockReturnValue([{ discordUserId: "u1", tmdbId: 1, title: "X", seasonCount: 1 }]);
-    await expect(checkNewSeasons(null)).resolves.toBeUndefined();
-    expect(countSeriesSeasonsInJellyfin).not.toHaveBeenCalled();
+  it("are not set to empty when Jellyfin has lost its library", async () => {
+    loadOldStore({});
+    const items = jf.items;
+    jf.items = [];
+    await check();
+    expect(store.allSeries()[0].seasons).toBeUndefined();
+    jf.items = items;
+    await check();
+    expect(dms).toEqual([]);
   });
+});
+
+describe("new seasons", () => {
+  it("are reported once, together if several arrive at the same time", async () => {
+    await subscribe();
+    await check();
+    expect(dms).toEqual([]);
+    jf.addSeason("show", 5);
+    jf.addSeason("show", 4);
+    await check();
+    await check();
+    expect(dms).toEqual(["u1 Show: 4, 5"]);
+  });
+
+  it("are reported only when the first episode is there", async () => {
+    await subscribe();
+    jf.addSeason("show", 4, { episodes: 0 });
+    await check();
+    expect(dms).toEqual([]);
+    jf.items.find((i) => i.Id === "show-s4e1").LocationType = "FileSystem";
+    await check();
+    expect(dms).toEqual(["u1 Show: 4"]);
+  });
+
+  it("are still noticed after an old season was deleted, which is not reported again", async () => {
+    await subscribe();
+    jf.items = jf.items.filter((i) => !i.Id.startsWith("show-s1"));
+    await check();
+    jf.addSeason("show", 4);
+    await check();
+    jf.addSeason("show", 1);
+    await check();
+    expect(dms).toEqual(["u1 Show: 4"]);
+  });
+
+  it("are reported for a series that was not in Jellyfin when subscribing", async () => {
+    jf.remove("show");
+    await subscribe();
+    await check();
+    jf.addSeries("show2", "Show", 2020, { Tmdb: "1" }, [1]);
+    await check();
+    expect(dms).toEqual(["u1 Show: 1"]);
+  });
+
+  it("are not lost during an outage", async () => {
+    await subscribe();
+    jf.addSeason("show", 4);
+    jf.failure = () => jf.httpError(503);
+    await check();
+    jf.failure = null;
+    await check();
+    expect(dms).toEqual(["u1 Show: 4"]);
+  });
+
+  it("are sent again after a Discord error, but not to users who block DMs", async () => {
+    await subscribe();
+    await subscribe("blocked");
+    jf.addSeason("show", 4);
+    const attempts = [];
+    sendDm = async (id) => { attempts.push(id); throw Object.assign(new Error("x"), { code: id === "blocked" ? 50007 : 500 }); };
+    await check();
+    sendDm = async (id) => { attempts.push(id); };
+    await check();
+    await check();
+    expect(attempts).toEqual(["u1", "blocked", "u1"]);
+  });
+});
+
+it("subscribing during an outage stores no baseline and sends no DM later", async () => {
+  jf.failure = () => jf.httpError(503);
+  await subscribe();
+  expect(stored()[0]).not.toHaveProperty("seasons");
+  jf.failure = null;
+  await check();
+  expect(dms).toEqual([]);
+  expect(stored()[0].seasons).toEqual([1, 2, 3]);
+});
+
+it("does not overlap checks, asks once per series and stops an outage check early", async () => {
+  loadOldStore({}, { discordUserId: "u2" }, { tmdbId: 2 }, { tmdbId: 3 });
+  jf.delayMs = 1000;
+  const running = [checkNewSeasons(client), checkNewSeasons(client)];
+  await vi.advanceTimersByTimeAsync(60_000);
+  await Promise.all(running);
+  expect(jf.requests.filter((r) => r.params.includeitemtypes === "Season")).toHaveLength(1);
+
+  jf.delayMs = 0;
+  jf.requests.length = 0;
+  jf.failure = () => jf.httpError(503);
+  await check();
+  expect(jf.requests).toHaveLength(1);
+});
+
+it("starts one minute after the bot and leaves no timer behind", async () => {
+  loadOldStore({});
+  botState.discordClient = client;
+  startSubscriptionPoller();
+  startSubscriptionPoller();
+  expect(vi.getTimerCount()).toBe(2);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(store.allSeries()[0].seasons).toEqual([1, 2, 3]);
+  stopSubscriptionPoller();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("does nothing without a client", async () => {
+  loadOldStore({});
+  await checkNewSeasons(null);
+  expect(jf.requests).toHaveLength(0);
 });

@@ -5,12 +5,12 @@ const removeSeries = vi.fn(() => true);
 const getSeriesByUser = vi.fn(() => []);
 const toggleWeekly = vi.fn(() => true);
 const isWeeklyEnabled = vi.fn(() => false);
-const countSeriesSeasonsInJellyfin = vi.fn(async () => 3);
+const getSeasonNumbers = vi.fn(async () => [1, 2, 3]);
 const tmdbGetDetails = vi.fn();
 const tmdbSearch = vi.fn();
 
 vi.mock("../utils/subscriptionStore.js", () => ({ addSeries, removeSeries, getSeriesByUser, toggleWeekly, isWeeklyEnabled }));
-vi.mock("../api/jellyfin.js", () => ({ countSeriesSeasonsInJellyfin }));
+vi.mock("../jellyfin/mediaIndex.js", () => ({ getSeasonNumbers }));
 vi.mock("../api/tmdb.js", () => ({ tmdbGetDetails, tmdbSearch }));
 vi.mock("../bot/helpers.js", () => ({ getTmdbApiKey: () => "tmdb" }));
 vi.mock("../utils/botStrings.js", () => ({ t: (k) => k }));
@@ -38,12 +38,12 @@ beforeEach(() => {
 });
 
 describe("/subscribe series", () => {
-  it("subscribes with the current Jellyfin season count as baseline", async () => {
+  it("subscribes with the seasons currently in Jellyfin as baseline", async () => {
     tmdbGetDetails.mockResolvedValue({ name: "GoT" });
     const i = interaction("series", { title: "1399|tv|Game of Thrones" });
     await handleSubscribeCommand(i);
 
-    expect(addSeries).toHaveBeenCalledWith(expect.objectContaining({ discordUserId: "u1", tmdbId: 1399, seasonCount: 3 }));
+    expect(addSeries).toHaveBeenCalledWith(expect.objectContaining({ discordUserId: "u1", tmdbId: 1399, seasons: [1, 2, 3] }));
   });
 });
 
@@ -109,12 +109,12 @@ describe("subscribe modal submit (wizard button)", () => {
       { id: 2, media_type: "tv", name: "Other" },
     ]);
     tmdbGetDetails.mockResolvedValue({ name: "Game of Thrones" });
-    countSeriesSeasonsInJellyfin.mockResolvedValue(5);
+    getSeasonNumbers.mockResolvedValue([1, 2]);
     const i = modalInteraction("game of thrones");
 
     await handleSubscribeModalSubmit(i);
 
-    expect(addSeries).toHaveBeenCalledWith(expect.objectContaining({ tmdbId: 1399, title: "Game of Thrones", seasonCount: 5 }));
+    expect(addSeries).toHaveBeenCalledWith(expect.objectContaining({ tmdbId: 1399, title: "Game of Thrones", seasons: [1, 2] }));
   });
 
   it("reports not-found when TV search is empty", async () => {

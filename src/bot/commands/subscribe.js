@@ -6,26 +6,34 @@ import {
   toggleWeekly,
   isWeeklyEnabled,
 } from "../../utils/subscriptionStore.js";
-import { countSeriesSeasonsInJellyfin } from "../../api/jellyfin.js";
+import { getSeasonNumbers } from "../../jellyfin/mediaIndex.js";
 import { tmdbGetDetails, tmdbSearch } from "../../api/tmdb.js";
 import { getTmdbApiKey } from "../helpers.js";
 import { t } from "../../utils/botStrings.js";
 import logger from "../../utils/logger.js";
 
-/** Shared: subscribe a user to a series by tmdbId, using the current Jellyfin
- *  season count as the baseline. Returns the resolved title. */
+/** Shared: subscribe a user to a series by tmdbId, using the seasons currently
+ *  in Jellyfin as the baseline. Returns the resolved title. */
 async function subscribeToSeries(discordUserId, tmdbId, fallbackTitle) {
   let title = fallbackTitle || null;
+  let details = null;
   try {
-    const details = await tmdbGetDetails(tmdbId, "tv", getTmdbApiKey());
+    details = await tmdbGetDetails(tmdbId, "tv", getTmdbApiKey());
     title = details?.name || details?.title || title;
   } catch (err) {
     logger.debug(`[/subscribe] tmdb details failed: ${err.message}`);
   }
   title = title || `TMDB ${tmdbId}`;
-  const seasonCount =
-    (await countSeriesSeasonsInJellyfin(tmdbId, process.env.JELLYFIN_API_KEY, process.env.JELLYFIN_BASE_URL)) || 0;
-  const added = addSeries({ discordUserId, tmdbId, title, seasonCount });
+  let seasons;
+  try {
+    seasons = (await getSeasonNumbers(tmdbId, process.env.JELLYFIN_API_KEY, process.env.JELLYFIN_BASE_URL, {
+      getDetails: async () => details,
+    })) || [];
+  } catch (err) {
+    // Without a reliable baseline the poller adds it later, without a DM.
+    logger.warn(`[/subscribe] Seasons of "${title}" could not be read: ${err.message}`);
+  }
+  const added = addSeries({ discordUserId, tmdbId, title, seasons });
   return { added, title };
 }
 

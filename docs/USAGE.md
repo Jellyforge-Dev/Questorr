@@ -410,7 +410,7 @@ important ones for you.
 |---|---|---|
 | `JELLYFIN_POLL_INTERVAL_SECONDS` | `"120"` | How often to check Jellyfin for new items (minimum 30). `0` disables polling. |
 | `JELLYFIN_RECENT_ADDED_DAYS` | `"7"` | Only notify items added within the last N days. `0` disables the filter (power-user; lets a manual scan spam your whole library). |
-| `JELLYFIN_RETRY_DELAY_SECONDS` | `"30"` | Delay before retrying a `MEDIA_AVAILABLE` event. `0` = off. |
+| `JELLYFIN_RETRY_DELAY_SECONDS` | `"30"` | If Jellyfin does not have a title yet when Seerr reports it as available: delay before the first new lookup. It doubles each time (up to 30 minutes) for 6 hours. Then the message gets its *Watch Now* button and moves to the right channel. `0` = off. |
 | `JELLYFIN_POLLER_METADATA_DELAY_SECONDS` | `"60"` | Wait this long for a TMDB ID before notifying. `0` = send immediately. |
 | `JELLYFIN_POLLER_SHOW_BUTTON_WATCH` | `"true"` | Show *Watch Now* button on poller notifications. |
 | `JELLYFIN_POLLER_SHOW_BUTTON_IMDB` | `"true"` | Show *IMDb* button on poller notifications. |

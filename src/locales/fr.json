@@ -204,7 +204,7 @@
     "jellyfin_note_text": "Questorr utilise l'API Jellyfin en interne pour déterminer le bon salon Discord pour les notifications Seerr.",
     "jellyfin_note_text2": "L'association bibliothèque → salon se configure dans l'onglet 2. Seerr → Salons de notification Seerr.",
     "jellyfin_retry_label": "Délai de nouvelle tentative (secondes)",
-    "jellyfin_retry_help": "Lorsqu'un nouvel élément est disponible, Jellyfin ne l'a peut-être pas encore analysé. Questorr retentera la recherche dans la bibliothèque après ce délai (jusqu'à 3 fois). Mettez 0 pour désactiver. Max : 600 s (10 min).",
+    "jellyfin_retry_help": "Lorsqu'un nouvel élément est disponible, Jellyfin ne l'a peut-être pas encore analysé. Questorr le recherche à nouveau après ce délai, puis à intervalles croissants (jusqu'à 30 minutes) pendant 6 heures. Une fois trouvé, il ajoute le bouton de lecture et corrige le salon. Mettez 0 pour désactiver. Max : 600s (10 min).",
     "jellyfin_autofill": "Rempli automatiquement lorsque vous cliquez sur le bouton Tester.",
     "mappings_section": "Association des utilisateurs",
     "mappings_desc": "Associez les utilisateurs Discord à leurs comptes Seerr. Les demandes venant de Discord seront associées au compte Seerr correspondant.",

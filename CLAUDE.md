@@ -40,7 +40,7 @@ docker compose up -d
 | Discord registration | `src/discord/commands.js` | Builds and registers the slash command set with Discord's REST API |
 | Webhooks | `seerrWebhook.js` | Receives Seerr events, dispatches Discord notifications with channel routing |
 | API clients | `src/api/seerr.js`, `src/api/tmdb.js`, `src/api/jellyfin.js`, `src/api/omdb.js` | External API wrappers |
-| Jellyfin resolution | `src/jellyfin/libraryResolver.js` | Maps TMDB IDs to Jellyfin library items for availability/routing lookups |
+| Jellyfin resolution | `src/jellyfin/mediaIndex.js`, `src/jellyfin/libraryResolver.js` | In-memory TMDB ID → Jellyfin item index (Jellyfin has no provider-ID filter); library → channel mapping |
 | Routes | `src/routes/*.js` (auth, config, seerr, jellyfin, userMapping, log, bot) | Express endpoints mounted under `/api`, mostly behind `authenticateToken` |
 | Config | `src/lib/config.js` (Joi-validated template), `src/utils/configFile.js` (read/write `config/config.json`, `.env` migration) | Single source of truth for all env-style settings |
 | Sanitization/Validation | `src/utils/configSanitize.js`, `src/utils/validation.js` | Mask sensitive fields before sending to frontend; Joi request validation |

@@ -24,7 +24,7 @@ import { shouldPost, markPosted, markApprovalDmSent } from "./src/utils/notifica
 // Round 12: clean up pendingRequests entries after MEDIA_AVAILABLE so the map
 // (which doubles as the poller's "via Questorr" dedup source) doesn't grow
 // unbounded over time.
-import { pendingRequests, savePendingRequests } from "./src/bot/botState.js";
+import { botState, pendingRequests, savePendingRequests } from "./src/bot/botState.js";
 import {
   EmbedBuilder,
   ActionRowBuilder,
@@ -36,7 +36,7 @@ import logger from "./src/utils/logger.js";
 import { isValidUrl, buildSeerrUrl, buildJellyfinUrl } from "./src/utils/url.js";
 import { setEmbedImage, setEmbedThumbnail } from "./src/utils/embedImages.js";
 import { findBestBackdrop, getTmdbLanguage } from "./src/api/tmdb.js";
-import { jellyfinAuthHeaders } from "./src/api/jellyfin.js";
+import { findJellyfinItemIds } from "./src/jellyfin/mediaIndex.js";
 import { CONFIG_PATH } from "./src/utils/configFile.js";
 import { getIssueReporter, removeIssueReporter } from "./src/utils/issueReporters.js";
 import { buildIssueAdminButtons } from "./src/bot/handlers/issueActions.js";
@@ -395,7 +395,7 @@ export function matchRootFolderToChannel(rootFolder) {
   return null;
 }
 
-export async function resolveChannel(rootFolder, tmdbId, mediaType) {
+export async function resolveChannel(rootFolder, tmdbId, mediaType, itemId = undefined) {
   // 1. Root-folder mapping. rootFolder may come from the webhook payload directly
   //    OR from the Seerr API fallback in processEvent — both are authoritative.
   if (rootFolder) {
@@ -410,7 +410,7 @@ export async function resolveChannel(rootFolder, tmdbId, mediaType) {
   // 2. Jellyfin library mapping via TMDB ID
   if (tmdbId && mediaType) {
     try {
-      const channelId = await resolveChannelViaJellyfin(tmdbId, mediaType);
+      const channelId = await resolveChannelViaJellyfin(tmdbId, mediaType, itemId);
       if (channelId) return channelId;
     } catch (e) {
       logger.debug("[SEERR WEBHOOK] Jellyfin library lookup failed:", e.message);
@@ -433,139 +433,30 @@ export async function resolveChannel(rootFolder, tmdbId, mediaType) {
 }
 
 /**
- * Find a Jellyfin item by TMDB ID.
- *
- * Strategy (two-pass):
- *   1. AnyProviderIdEquals query — works regardless of library language/title.
- *   2. Title-search fallback — catches items whose TMDB ID is not yet indexed
- *      (e.g. freshly downloaded, metadata scan still running).
- *
- * TMDB data must be fetched before calling this function (tmdbCache must be
- * populated) so we have a title available for the fallback pass.
+ * Find a Jellyfin item by TMDB ID. Returns null when there is no reliable match:
+ * a missing "Watch Now" button can be added later, a wrong one misleads people.
+ * See src/jellyfin/mediaIndex.js for the matching rules.
  */
 export async function findVerifiedJellyfinItem(tmdbId, mediaType) {
-  const apiKey = process.env.JELLYFIN_API_KEY;
-  const baseUrl = process.env.JELLYFIN_BASE_URL;
-  if (!apiKey || !baseUrl) return null;
-
-  // ── Pass 1: provider-ID query (language-agnostic) ──────────────────────────
   try {
-    const { findItemByTmdbId } = await import("./src/api/jellyfin.js");
-    const itemId = await findItemByTmdbId(tmdbId, mediaType, apiKey, baseUrl);
-    if (itemId) {
-      logger.info(`[SEERR WEBHOOK] ✅ Found via TMDB-ID query: Jellyfin ID=${itemId} (TMDB ${tmdbId})`);
-      return itemId;
-    }
-    logger.info(`[SEERR WEBHOOK] TMDB-ID query returned nothing for TMDB ${tmdbId} – falling back to title search`);
+    const [itemId] = await findJellyfinItemIds(
+      tmdbId, mediaType, process.env.JELLYFIN_API_KEY, process.env.JELLYFIN_BASE_URL,
+      () => fetchTmdbDetails(tmdbId, mediaType)
+    );
+    logger.info(`[SEERR WEBHOOK] ${itemId ? `✅ Jellyfin item ${itemId}` : "No reliable Jellyfin match"} for ${mediaType} TMDB ${tmdbId}`);
+    return itemId ?? null;
   } catch (e) {
-    logger.warn(`[SEERR WEBHOOK] TMDB-ID query error for ${tmdbId}: ${e.message} – falling back to title search`);
-  }
-
-  // ── Pass 2: title search with TMDB-ID verification ────────────────────────
-  // Try multiple title variants — Jellyfin may have the localized title (e.g. "Der
-  // Medicus II") while TMDB's localized lookup returned the original/English title,
-  // or vice versa. Each candidate is searched separately and verified against the
-  // TMDB ID, so we never accidentally accept a wrong title with the same name.
-  const cached = tmdbCache.get(`${mediaType}-${tmdbId}`);
-  const candidates = [
-    cached?.data?.title,           // localized (e.g. de-DE)
-    cached?.data?.name,            // TV localized
-    cached?.data?.original_title,  // production original (Movies)
-    cached?.data?.original_name,   // production original (TV)
-  ].filter(Boolean).filter((t, i, a) => a.indexOf(t) === i);
-
-  if (candidates.length === 0) {
-    logger.warn(`[SEERR WEBHOOK] No TMDB title in cache for ${mediaType}/${tmdbId} – cannot do title-search fallback`);
+    logger.warn(`[SEERR WEBHOOK] Jellyfin lookup for TMDB ${tmdbId} failed: ${e.message}`);
     return null;
   }
-
-  const base = baseUrl.replace(/\/$/, "");
-  const itemType = mediaType === "movie" ? "Movie" : "Series";
-  const year = cached?.data?.release_date?.substring(0, 4)
-            || cached?.data?.first_air_date?.substring(0, 4);
-
-  let yearMatchFallback = null; // remember first year-only match across all candidates
-
-  for (const title of candidates) {
-    logger.info(`[SEERR WEBHOOK] Title-search fallback: "${title}" (TMDB ${tmdbId})`);
-
-    let items;
-    try {
-      const res = await axios.get(`${base}/Items`, {
-        headers: jellyfinAuthHeaders(apiKey),
-        params: {
-          Recursive: true,
-          searchTerm: title,
-          IncludeItemTypes: itemType,
-          Fields: "ProviderIds,Name,ProductionYear",
-          Limit: 20,
-        },
-        timeout: 8000,
-      });
-      items = res.data?.Items || [];
-    } catch (e) {
-      logger.warn(`[SEERR WEBHOOK] Title-search error for "${title}": ${e.message}`);
-      continue;
-    }
-
-    logger.info(`[SEERR WEBHOOK] Title search "${title}" returned ${items.length} results`);
-
-    // Exact TMDB-ID match wins immediately
-    for (const item of items) {
-      const itemTmdbId = item.ProviderIds?.Tmdb || item.ProviderIds?.tmdb || item.ProviderIds?.TMDB;
-      logger.debug(`[SEERR WEBHOOK] Candidate: "${item.Name}" (${item.ProductionYear}) TMDB=${itemTmdbId}`);
-      if (String(itemTmdbId) === String(tmdbId)) {
-        logger.info(`[SEERR WEBHOOK] ✅ Title-search verified via "${title}": "${item.Name}" ID=${item.Id} TMDB=${itemTmdbId}`);
-        return item.Id;
-      }
-    }
-
-    // Stash a year match as last-resort fallback. We accept matches even when Jellyfin
-    // has a wrong (or no) TMDB ID, because title-search already filtered to plausible
-    // candidates and the year is a strong discriminator (e.g. "Mary Poppins" 1964
-    // vs. "Mary Poppins Returns" 2018). For channel-routing purposes the library
-    // assignment is what matters, not the TMDB metadata accuracy.
-    //
-    // Sanity filter: Jellyfin's fuzzy search occasionally returns wildly unrelated
-    // items for short/common titles (observed: searchTerm="Oben" returned "Toy Story 2",
-    // "Scream 2", "Bärenbrüder 2" — letter-overlap matches). Reject items whose name
-    // shares no normalized substring with the search term before accepting a year-match.
-    if (!yearMatchFallback && year) {
-      const normTitle = title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-      const titleTokens = normTitle.split(/\s+/).filter(t => t.length >= 3);
-      const nameMatches = (itemName) => {
-        if (!itemName) return false;
-        const n = itemName.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-        if (n.includes(normTitle)) return true;
-        return titleTokens.length > 0 && titleTokens.some(t => n.includes(t));
-      };
-      for (const item of items) {
-        if (String(item.ProductionYear) !== String(year)) continue;
-        if (!nameMatches(item.Name)) continue;
-        const itemTmdbId = item.ProviderIds?.Tmdb || item.ProviderIds?.tmdb || item.ProviderIds?.TMDB;
-        yearMatchFallback = { item, viaTitle: title, wrongTmdbId: itemTmdbId || null };
-        break;
-      }
-    }
-  }
-
-  if (yearMatchFallback) {
-    const { item, viaTitle, wrongTmdbId } = yearMatchFallback;
-    const note = wrongTmdbId
-      ? `– Jellyfin has wrong TMDB ID (${wrongTmdbId} ≠ ${tmdbId})`
-      : `– TMDB ID not yet indexed`;
-    logger.info(`[SEERR WEBHOOK] ⚠️ Year-match fallback via "${viaTitle}": "${item.Name}" (${item.ProductionYear}) ID=${item.Id} ${note}`);
-    return item.Id;
-  }
-
-  logger.info(`[SEERR WEBHOOK] No Jellyfin item matched TMDB ${tmdbId} after trying ${candidates.length} title variant(s): ${candidates.map(c => `"${c}"`).join(", ")}`);
-  return null;
 }
 
 /**
- * Resolve Discord channel via Jellyfin library lookup.
+ * Resolve Discord channel via Jellyfin library lookup. Returns null when no
+ * channel is mapped, throws when Jellyfin is temporarily unavailable.
+ * @param {string|null|Promise<string|null>} [knownItemId] result of an earlier lookup
  */
-async function resolveChannelViaJellyfin(tmdbId, mediaType) {
+async function resolveChannelViaJellyfin(tmdbId, mediaType, knownItemId) {
   const apiKey = process.env.JELLYFIN_API_KEY;
   const baseUrl = process.env.JELLYFIN_BASE_URL;
   if (!apiKey || !baseUrl) return null;
@@ -580,11 +471,10 @@ async function resolveChannelViaJellyfin(tmdbId, mediaType) {
   if (Object.keys(libraryChannels).length === 0) return null;
 
   try {
-    const itemId = await findVerifiedJellyfinItem(tmdbId, mediaType);
-    if (!itemId) {
-      logger.info(`[SEERR WEBHOOK] No verified Jellyfin item found for TMDB ${tmdbId}`);
-      return null;
-    }
+    const itemId = knownItemId === undefined
+      ? await findVerifiedJellyfinItem(tmdbId, mediaType)
+      : await knownItemId;
+    if (!itemId) return null;
 
     const { findLibraryByAncestors } = await import("./src/api/jellyfin.js");
     const { fetchLibraryMap } = await import("./src/jellyfin/libraryResolver.js");
@@ -614,9 +504,28 @@ async function resolveChannelViaJellyfin(tmdbId, mediaType) {
     logger.info(`[SEERR WEBHOOK] Library ${libraryId} found but not mapped to a channel`);
     return null;
   } catch (e) {
+    if (e.name === "JellyfinUnavailableError") throw e;
     logger.warn("[SEERR WEBHOOK] Jellyfin library lookup error:", e.message);
   }
   return null;
+}
+
+/** Match the item's file path in Jellyfin against the root-folder mapping. */
+async function resolveChannelViaItemPath(itemId) {
+  try {
+    const { fetchItemPath } = await import("./src/api/jellyfin.js");
+    const itemPath = await fetchItemPath(itemId, process.env.JELLYFIN_API_KEY, process.env.JELLYFIN_BASE_URL);
+    const channelId = matchRootFolderToChannel(itemPath);
+    if (!channelId) {
+      if (itemPath) logger.info(`[SEERR WEBHOOK] Tier-3.5: Jellyfin item path "${itemPath}" did not match any SEERR_ROOT_FOLDER_CHANNELS entry`);
+      return null;
+    }
+    logger.info(`[SEERR WEBHOOK] 📁 Tier-3.5: root folder from Jellyfin item path "${itemPath}" → channel ${channelId}`);
+    return { channelId, itemPath };
+  } catch (e) {
+    logger.debug(`[SEERR WEBHOOK] Tier-3.5 item-path lookup failed: ${e.message}`);
+    return null;
+  }
 }
 
 function resolveAdminChannel() {
@@ -643,7 +552,7 @@ async function fetchTmdbDetails(tmdbId, mediaType) {
       params: {
         api_key: process.env.TMDB_API_KEY,
         language: getTmdbLanguage(),
-        append_to_response: "images,external_ids",
+        append_to_response: "images,external_ids,translations",
       },
       timeout: 8000,
     });
@@ -819,9 +728,11 @@ async function processEvent(data, eventType, cfg, client) {
   logger.info(`[SEERR WEBHOOK] TMDB data: ${tmdbDetails ? "✅" : "❌"} | IMDb: ${imdbId || "not found"}`);
 
   // Step 2: Resolve channel + Jellyfin item ID in parallel (TMDB cache is now populated)
+  const rootFolderChannel = matchRootFolderToChannel(rootFolder);
+  const itemLookup = findJellyfinItemId(tmdbId, mediaType);
   const [channelIdResolved, jellyfinItemId] = await Promise.all([
-    cfg.adminOnly ? Promise.resolve(resolveAdminChannel()) : resolveChannel(rootFolder, tmdbId, mediaType),
-    findJellyfinItemId(tmdbId, mediaType),
+    cfg.adminOnly ? Promise.resolve(resolveAdminChannel()) : resolveChannel(rootFolder, tmdbId, mediaType, itemLookup),
+    itemLookup,
   ]);
 
   let channelId = channelIdResolved;
@@ -834,25 +745,10 @@ async function processEvent(data, eventType, cfg, client) {
   // but the Jellyfin item itself has a Path like `/Jellyfin_ext/.../Filme/...`
   // which directly matches a SEERR_ROOT_FOLDER_CHANNELS entry.
   if (!cfg.adminOnly && jellyfinItemId && (!channelId || channelId === fallback)) {
-    try {
-      const { fetchItemPath } = await import("./src/api/jellyfin.js");
-      const jfApiKey = process.env.JELLYFIN_API_KEY;
-      const jfBase = process.env.JELLYFIN_BASE_URL;
-      if (jfApiKey && jfBase) {
-        const itemPath = await fetchItemPath(jellyfinItemId, jfApiKey, jfBase);
-        if (itemPath) {
-          const matched = matchRootFolderToChannel(itemPath);
-          if (matched) {
-            logger.info(`[SEERR WEBHOOK] 📁 Tier-3.5: root folder from Jellyfin item path "${itemPath}" → channel ${matched}`);
-            channelId = matched;
-            rootFolder = rootFolder || itemPath;  // record for downstream embed/retry
-          } else {
-            logger.info(`[SEERR WEBHOOK] Tier-3.5: Jellyfin item path "${itemPath}" did not match any SEERR_ROOT_FOLDER_CHANNELS entry`);
-          }
-        }
-      }
-    } catch (e) {
-      logger.debug(`[SEERR WEBHOOK] Tier-3.5 item-path lookup failed: ${e.message}`);
+    const match = await resolveChannelViaItemPath(jellyfinItemId);
+    if (match) {
+      channelId = match.channelId;
+      rootFolder = rootFolder || match.itemPath;  // record for downstream embed/retry
     }
   }
 
@@ -971,30 +867,28 @@ async function processEvent(data, eventType, cfg, client) {
     }
   }
 
-  // Schedule retry for two distinct cases:
-  //  - "relocate": initial routing fell back to default channel — find the right channel and resend
-  //  - "edit"   : routing was direct, but Jellyfin had not scanned the file yet — re-lookup and add
-  //               the Watch-Now button by editing the existing message (no double post)
-  const needsRelocate = usedFallback;
-  const needsEditForWatchButton = !usedFallback && !jellyfinItemId;
+  // Seerr often reports a title as available before Jellyfin has scanned the file.
+  // Keep looking, to add the "Watch Now" button and to correct the channel. A
+  // channel that came from the root folder is authoritative and stays.
   if (
     eventType === "MEDIA_AVAILABLE" &&
     !cfg.adminOnly &&
     retryDelay > 0 &&
     tmdbId &&
     mediaType &&
-    (needsRelocate || needsEditForWatchButton)
+    (usedFallback || !jellyfinItemId)
   ) {
     scheduleJellyfinRetry({
-      data, eventType, cfg, client, tmdbDetails, imdbId, tmdbCollectionId,
-      rootFolder, tmdbId, mediaType, subject, message, image, request, issue, comment, extra,
-      retryDelay,
-      mode: needsRelocate ? "relocate" : "edit",
-      fallbackChannelId: channelId,
-      fallbackMessageId: sentMessage?.id || null,
-      fallbackChannel: channel,
-      sentMessage,
-      sentChannel: channel,
+      client, retryDelay, tmdbId, mediaType, subject,
+      channelId, usedFallback,
+      messageId: sentMessage?.id,
+      canMove: !rootFolderChannel,
+      hasWatchButton: !!jellyfinItemId,
+      buildMessage: async (itemId) => {
+        const newEmbed = await buildEmbed(data, eventType, cfg, tmdbDetails, mediaType, tmdbId, subject, message, image, request, issue, comment, extra);
+        const newButtons = buildButtons(eventType, mediaType, tmdbId, imdbId, itemId, "CHANNEL", tmdbCollectionId);
+        return { embeds: [newEmbed], components: newButtons ? [newButtons].flat() : [] };
+      },
     });
   }
 
@@ -1004,12 +898,20 @@ async function processEvent(data, eventType, cfg, client) {
 
 // ─── Jellyfin Item Lookup ─────────────────────────────────────────────────────
 
+const ITEM_LOOKUP_MAX_WAIT_MS = 15 * 1000;
+
+// Does not hold a notification back when Jellyfin is slow; the retry continues later.
 async function findJellyfinItemId(tmdbId, mediaType) {
   if (!tmdbId || !mediaType) return null;
-  // Reuse the verified lookup to ensure correct item
-  const itemId = await findVerifiedJellyfinItem(tmdbId, mediaType);
-  if (itemId) logger.info(`[SEERR WEBHOOK] Watch Now item ID: ${itemId} for TMDB ${tmdbId}`);
-  return itemId;
+  let timer;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(null), ITEM_LOOKUP_MAX_WAIT_MS);
+  });
+  try {
+    return await Promise.race([findVerifiedJellyfinItem(tmdbId, mediaType), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // ─── Embed Builder ────────────────────────────────────────────────────────────
@@ -1493,124 +1395,91 @@ export async function findDiscordIdForSeerrUser(data) {
 
 // ─── Jellyfin Retry (Background) ─────────────────────────────────────────────
 
+const RETRY_MAX_DELAY_SECONDS = 30 * 60;
+const RETRY_MAX_DURATION_MS = 6 * 60 * 60 * 1000;
+const UNKNOWN_MESSAGE = 10008;
+
 /**
- * Schedule a background retry for Jellyfin library lookup.
- *
- * Two modes:
- *  - "relocate": Initial routing fell back to default channel because the
- *    Jellyfin library lookup returned nothing. Retry the lookup; if a better
- *    channel is found, delete the fallback-channel message and resend in
- *    the correct channel.
- *  - "edit"   : Initial routing was correct (no fallback) but Jellyfin had
- *    not scanned the file yet, so the Watch-Now button could not be built.
- *    Retry the lookup; if the item shows up, edit the existing message in
- *    place and add the Watch-Now button (no double post).
+ * Keep looking for an item that was not found in Jellyfin when its notification
+ * was sent. Waits retryDelay, then twice as long each time (up to 30 minutes), and
+ * gives up after 6 hours. Once found, the message gets its "Watch Now" button or
+ * moves to the right channel. It is never posted a second time.
  */
 function scheduleJellyfinRetry(ctx) {
-  const {
-    data, eventType, cfg, client, tmdbDetails, imdbId, tmdbCollectionId,
-    rootFolder, tmdbId, mediaType, subject, message, image, request, issue, comment, extra,
-    retryDelay, mode = "relocate",
-    fallbackChannelId, fallbackMessageId, fallbackChannel,
-    sentMessage, sentChannel,
-  } = ctx;
+  const { retryDelay, tmdbId, mediaType, subject, channelId, usedFallback, messageId, canMove, hasWatchButton, buildMessage } = ctx;
+  if (!messageId) return;
+  const startedAt = Date.now();
+  let delaySeconds = retryDelay;
+  let posted = true; // false after the old message was deleted and before the new one is sent
 
-  logger.info(
-    `[SEERR WEBHOOK] ⏳ Jellyfin lookup retry scheduled (mode=${mode}) in ${retryDelay}s for "${subject}"`
-  );
+  // The client is replaced when the bot restarts, e.g. after saving the settings.
+  const getClient = () => (ctx.client?.isReady() ? ctx.client : botState.discordClient);
 
-  const maxRetries = 3;
-  let attempt = 0;
-
-  const tryRetry = async () => {
-    attempt++;
-    logger.info(`[SEERR WEBHOOK] 🔄 Retry ${attempt}/${maxRetries} (mode=${mode}) – Jellyfin lookup for "${subject}" (TMDB ${tmdbId})`);
-
-    try {
-      if (!client || !client.isReady()) {
-        logger.warn(`[SEERR WEBHOOK] Discord bot not ready on retry – dropping retry`);
-        return;
-      }
-
-      const channelId = mode === "relocate"
-        ? await resolveChannelViaJellyfin(tmdbId, mediaType)
-        : null;
-      const jellyfinItemId = await findVerifiedJellyfinItem(tmdbId, mediaType);
-
-      // ─── Mode: edit (in-place button update) ────────────────────────────
-      if (mode === "edit") {
-        if (!jellyfinItemId) {
-          if (attempt < maxRetries) {
-            logger.info(`[SEERR WEBHOOK] Retry ${attempt} (edit) – Jellyfin item still missing, next retry in ${retryDelay}s`);
-            setTimeout(tryRetry, retryDelay * 1000);
-          } else {
-            logger.info(`[SEERR WEBHOOK] ⚠️ Watch-Now button retry exhausted for "${subject}" – message stays without Watch button`);
-          }
-          return;
-        }
-
-        if (!sentMessage || !sentChannel) {
-          logger.debug(`[SEERR WEBHOOK] Edit retry has no sentMessage/sentChannel reference for "${subject}" – skipping`);
-          return;
-        }
-
-        try {
-          // Verify the message still exists (mod could have deleted it)
-          const fresh = await sentChannel.messages.fetch(sentMessage.id);
-          const newButtons = buildButtons(eventType, mediaType, tmdbId, imdbId, jellyfinItemId, "CHANNEL", tmdbCollectionId);
-          const newComponents = newButtons
-            ? (Array.isArray(newButtons) ? newButtons : [newButtons])
-            : [];
-          await fresh.edit({ components: newComponents });
-          logger.info(`[SEERR WEBHOOK] ✏️ Watch-Now button added to "${subject}" after retry ${attempt}`);
-        } catch (editErr) {
-          logger.debug(`[SEERR WEBHOOK] Could not edit message for "${subject}": ${editErr.message}`);
-        }
-        return;
-      }
-
-      // ─── Mode: relocate (existing behavior) ─────────────────────────────
-      if (channelId && channelId !== fallbackChannelId) {
-        logger.info(`[SEERR WEBHOOK] ✅ Retry succeeded! Library → channel ${channelId} for "${subject}"`);
-
-        // Delete the fallback-channel message before sending to the correct channel
-        if (fallbackMessageId && fallbackChannel) {
-          try {
-            const fallbackMsg = await fallbackChannel.messages.fetch(fallbackMessageId);
-            await fallbackMsg.delete();
-            logger.info(`[SEERR WEBHOOK] 🗑️ Deleted fallback message ${fallbackMessageId} from channel ${fallbackChannelId}`);
-          } catch (delErr) {
-            logger.debug(`[SEERR WEBHOOK] Could not delete fallback message: ${delErr.message}`);
-          }
-        }
-
-        // Build and send the corrected notification to the right channel
-        const embed = await buildEmbed(data, eventType, cfg, tmdbDetails, mediaType, tmdbId, subject, message, image, request, issue, comment, extra);
-        const buttons = buildButtons(eventType, mediaType, tmdbId, imdbId, jellyfinItemId, "CHANNEL", tmdbCollectionId);
-
-        const channel = await client.channels.fetch(channelId);
-        const messageOptions = { embeds: [embed] };
-        if (buttons) messageOptions.components = Array.isArray(buttons) ? buttons : [buttons];
-        await channel.send(messageOptions);
-        logger.info(`[SEERR WEBHOOK] ✅ Sent corrected ${eventType} notification for "${subject}" to channel ${channelId}`);
-        return;
-      }
-
-      if (attempt < maxRetries) {
-        logger.info(`[SEERR WEBHOOK] Retry ${attempt} – still no Jellyfin match, next retry in ${retryDelay}s`);
-        setTimeout(tryRetry, retryDelay * 1000);
-      } else {
-        logger.info(`[SEERR WEBHOOK] ⚠️ All ${maxRetries} retries exhausted for "${subject}" – notification stays in fallback channel`);
-      }
-    } catch (err) {
-      logger.error(`[SEERR WEBHOOK] Retry ${attempt} error for "${subject}": ${err.message}`);
-      if (attempt < maxRetries) {
-        setTimeout(tryRetry, retryDelay * 1000);
-      }
+  const scheduleNext = () => {
+    if (Date.now() + delaySeconds * 1000 - startedAt > RETRY_MAX_DURATION_MS) {
+      logger.info(`[SEERR WEBHOOK] "${subject}" was not found in Jellyfin within 6 hours – the message stays as it is`);
+      return;
     }
+    logger.info(`[SEERR WEBHOOK] ⏳ Next Jellyfin lookup for "${subject}" in ${delaySeconds}s`);
+    setTimeout(async () => {
+      try {
+        if (await tryUpdate()) return;
+      } catch (err) {
+        logger.warn(`[SEERR WEBHOOK] Could not update the message for "${subject}": ${err.message}`);
+      }
+      scheduleNext();
+    }, delaySeconds * 1000).unref?.();
+    delaySeconds = Math.max(retryDelay, Math.min(delaySeconds * 2, RETRY_MAX_DELAY_SECONDS));
   };
 
-  setTimeout(tryRetry, retryDelay * 1000);
+  // Returns true when nothing is left to do.
+  const tryUpdate = async () => {
+    const client = getClient();
+    if (!client?.isReady()) return false;
+    const itemId = await findVerifiedJellyfinItem(tmdbId, mediaType);
+    if (!itemId) return false;
+
+    let target = null;
+    if (canMove) {
+      target = await resolveChannelViaJellyfin(tmdbId, mediaType, itemId);
+      if (!target && usedFallback) target = (await resolveChannelViaItemPath(itemId))?.channelId;
+    }
+    const move = !!target && target !== channelId;
+    if (posted && !move && hasWatchButton) return true;
+
+    const oldChannel = await client.channels.fetch(channelId);
+    const newChannel = move ? await client.channels.fetch(target) : oldChannel;
+    const newMessage = await buildMessage(itemId);
+
+    if (posted) {
+      try {
+        const old = await oldChannel.messages.fetch(messageId);
+        if (!move) {
+          await old.edit({ components: newMessage.components });
+          logger.info(`[SEERR WEBHOOK] ✏️ Watch-Now button added to "${subject}"`);
+          return true;
+        }
+        await old.delete();
+        posted = false;
+      } catch (err) {
+        if (err.code !== UNKNOWN_MESSAGE) throw err;
+        logger.info(`[SEERR WEBHOOK] The message for "${subject}" was deleted in Discord – nothing to update`);
+        return true;
+      }
+    }
+
+    try {
+      await newChannel.send(newMessage);
+      logger.info(`[SEERR WEBHOOK] ✅ Moved "${subject}" to channel ${newChannel.id ?? target}`);
+    } catch (err) {
+      if (newChannel === oldChannel) throw err;
+      logger.warn(`[SEERR WEBHOOK] Could not post "${subject}" in channel ${target} (${err.message}) – posting it in the previous channel again`);
+      await oldChannel.send(newMessage);
+    }
+    return true;
+  };
+
+  scheduleNext();
 }
 
 // ─── Cleanup ──────────────────────────────────────────────────────────────────

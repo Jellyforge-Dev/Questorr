@@ -422,7 +422,7 @@ der Dashboard-Assistent setzt die wichtigen für dich.
 |---|---|---|
 | `JELLYFIN_POLL_INTERVAL_SECONDS` | `"120"` | Wie oft Jellyfin auf Neuzugänge geprüft wird (mindestens 30). `0` schaltet Polling aus. |
 | `JELLYFIN_RECENT_ADDED_DAYS` | `"7"` | Nur Inhalte der letzten N Tage benachrichtigen. `0` deaktiviert den Filter (Power-User; ein manueller Scan kann dann die ganze Bibliothek spammen). |
-| `JELLYFIN_RETRY_DELAY_SECONDS` | `"30"` | Verzögerung vor Wiederholung eines `MEDIA_AVAILABLE`-Events. `0` = aus. |
+| `JELLYFIN_RETRY_DELAY_SECONDS` | `"30"` | Falls Jellyfin einen Titel noch nicht kennt, wenn Seerr ihn als verfügbar meldet: Verzögerung bis zur ersten erneuten Suche. Sie verdoppelt sich jedes Mal (bis 30 Minuten), 6 Stunden lang. Danach erhält die Nachricht den Button *Jetzt ansehen* und wandert in den richtigen Channel. `0` = aus. |
 | `JELLYFIN_POLLER_METADATA_DELAY_SECONDS` | `"60"` | So lange auf eine TMDB-ID warten, bevor benachrichtigt wird. `0` = sofort. |
 | `JELLYFIN_POLLER_SHOW_BUTTON_WATCH` | `"true"` | *Jetzt ansehen*-Button bei Poller-Benachrichtigungen zeigen. |
 | `JELLYFIN_POLLER_SHOW_BUTTON_IMDB` | `"true"` | *IMDb*-Button bei Poller-Benachrichtigungen zeigen. |

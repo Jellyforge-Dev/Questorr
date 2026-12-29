@@ -5,7 +5,6 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("../api/jellyfin.js", () => ({
   fetchLibraries: vi.fn(async () => []),
   findLibraryByAncestors: vi.fn(async () => null),
-  findJellyfinItemByTmdbId: vi.fn(async () => null),
   fetchItemPath: vi.fn(async () => null),
 }));
 vi.mock("../utils/logger.js", () => ({

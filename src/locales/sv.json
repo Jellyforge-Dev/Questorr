@@ -204,7 +204,7 @@
     "jellyfin_note_text": "Questorr använder Jellyfin-API:et internt för att avgöra rätt Discord-kanal för Seerr-aviseringar.",
     "jellyfin_note_text2": "Bibliotek-kanalkopplingen konfigureras via flik 2. Seerr → Seerr-aviseringskanaler.",
     "jellyfin_retry_label": "Fördröjning innan omförsök (sekunder)",
-    "jellyfin_retry_help": "När ett nytt objekt blir tillgängligt kanske Jellyfin inte har skannat det än. Questorr försöker igen med bibliotekssökningen efter denna fördröjning (upp till 3 gånger). Sätt till 0 för att inaktivera. Max: 600s (10 min).",
+    "jellyfin_retry_help": "När ett nytt objekt blir tillgängligt kanske Jellyfin inte har skannat det än. Questorr söker igen efter denna fördröjning och sedan med ökande intervall (upp till 30 minuter) i 6 timmar. När det hittas läggs titta-knappen till och kanalen korrigeras. Sätt till 0 för att inaktivera. Max: 600s (10 min).",
     "jellyfin_autofill": "Fylls i automatiskt när du klickar på Testa-knappen.",
     "mappings_section": "Användarkoppling",
     "mappings_desc": "Koppla Discord-användare till deras Seerr-konton. Förfrågningar från Discord kopplas till motsvarande Seerr-konto.",

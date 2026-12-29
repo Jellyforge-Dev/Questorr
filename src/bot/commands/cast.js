@@ -1,7 +1,7 @@
 import { t } from "../../utils/botStrings.js";
 import { EmbedBuilder, ButtonBuilder, ButtonStyle, ActionRowBuilder } from "discord.js";
 import * as tmdbApi from "../../api/tmdb.js";
-import { findJellyfinItemByTmdbId } from "../../api/jellyfin.js";
+import { findJellyfinItemByTmdbId } from "../../jellyfin/mediaIndex.js";
 import { buildJellyfinUrl, getTmdbApiKey, parseButtonConfig } from "../helpers.js";
 import { isValidUrl } from "../../utils/url.js";
 import { setEmbedThumbnail } from "../../utils/embedImages.js";
@@ -54,7 +54,7 @@ async function enrichWithJellyfin(credits) {
       if (jellyfinApiKey && jellyfinBaseUrl) {
         try {
           jellyfinItemId = await findJellyfinItemByTmdbId(
-            String(credit.id), mediaType, title, jellyfinApiKey, jellyfinBaseUrl
+            String(credit.id), mediaType, jellyfinApiKey, jellyfinBaseUrl
           );
           available = !!jellyfinItemId;
         } catch (err) {

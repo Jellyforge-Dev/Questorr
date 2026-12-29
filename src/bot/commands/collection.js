@@ -2,7 +2,7 @@ import { t } from "../../utils/botStrings.js";
 import { EmbedBuilder, ButtonBuilder, ButtonStyle, ActionRowBuilder } from "discord.js";
 import * as tmdbApi from "../../api/tmdb.js";
 import * as seerrApi from "../../api/seerr.js";
-import { findJellyfinItemByTmdbId } from "../../api/jellyfin.js";
+import { findJellyfinItemByTmdbId } from "../../jellyfin/mediaIndex.js";
 import { buildJellyfinUrl, getTmdbApiKey, getSeerrUrl, getSeerrApiKey, parseButtonConfig } from "../helpers.js";
 import { isValidUrl } from "../../utils/url.js";
 import { setEmbedThumbnail } from "../../utils/embedImages.js";
@@ -77,7 +77,7 @@ export async function buildCollectionReply({ tmdbId, mediaType, query } = {}) {
         if (jellyfinApiKey && jellyfinBaseUrl) {
           try {
             jellyfinItemId = await findJellyfinItemByTmdbId(
-              String(part.id), "movie", title, jellyfinApiKey, jellyfinBaseUrl
+              String(part.id), "movie", jellyfinApiKey, jellyfinBaseUrl
             );
             available = !!jellyfinItemId;
           } catch (err) {

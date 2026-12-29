@@ -2,7 +2,7 @@ import { t } from "../../utils/botStrings.js";
 import { EmbedBuilder, ButtonBuilder, ButtonStyle, ActionRowBuilder } from "discord.js";
 import * as tmdbApi from "../../api/tmdb.js";
 import * as seerrApi from "../../api/seerr.js";
-import { findJellyfinItemByTmdbId } from "../../api/jellyfin.js";
+import { findJellyfinItemByTmdbId } from "../../jellyfin/mediaIndex.js";
 import { buildSeerrUrl, buildJellyfinUrl, getSeerrUrl, getSeerrApiKey, getTmdbApiKey, parseButtonConfig } from "../helpers.js";
 import { isValidUrl } from "../../utils/url.js";
 import { setEmbedThumbnail } from "../../utils/embedImages.js";
@@ -162,7 +162,7 @@ export async function handleStatusCommand(interaction) {
       const jfBase = process.env.JELLYFIN_BASE_URL;
       if (jfKey && jfBase) {
         try {
-          const jfId = await findJellyfinItemByTmdbId(tmdbId, mediaType, titleFromOption, jfKey, jfBase);
+          const jfId = await findJellyfinItemByTmdbId(tmdbId, mediaType, jfKey, jfBase);
           if (jfId) {
             const watchUrl = buildJellyfinUrl(jfId);
             if (watchUrl && isValidUrl(watchUrl)) {

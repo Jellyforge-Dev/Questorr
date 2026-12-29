@@ -28,6 +28,9 @@
 
 #### 🐛 Fixes
 - Removed the automatic Jellyfin library scans and the `JELLYFIN_AUTO_REFRESH` setting. An existing value is ignored and deleted from `config.json`. Questorr now only reads from Jellyfin, including *Poll now*.
+- "Now available" messages could link to the wrong title and land in the wrong channel. If Jellyfin did not have the title yet, a similar title from the same year was accepted. Questorr now matches by TMDB id. Without one, the IMDb/TVDB id or the exact title, year and type must match, and there may be only one such item.
+- If Jellyfin scans a title later than Seerr reports it, Questorr now keeps looking for 6 hours instead of about 2 minutes. It then adds the *Watch Now* button or moves the message to the right channel, without posting it twice.
+- `/subscribe series` almost never sent a DM, because the series was not found in Jellyfin. Existing subscriptions are kept and first brought up to date without a DM. After that, every new season is reported once, as soon as it has an episode.
 - Stopping and starting the bot during the first poll could leave a second poll timer running that could not be stopped. Polls and manual checks no longer overlap.
 - Stopping the bot now also stops the health alerts and the daily and weekly posts.
 - If Jellyfin was unreachable during the very first start, existing content could be announced as new afterwards. Questorr now waits until Jellyfin responds.
@@ -43,6 +46,7 @@
 #### ⚡ Improvements
 - A poll without changes now needs one request instead of up to five. Older pages are only read when something changed, and at least once an hour.
 - The library list is cached for 15 minutes, waiting items are loaded together, and seasons without episodes are no longer checked on every poll.
+- Titles are looked up in a small index that is loaded once and then only updated with changes, instead of one search per title. This also speeds up `/collection`, `/cast`, `/discover` and similar commands.
 - On errors such as HTTP 503/429, the poller waits longer after each attempt and respects `Retry-After`.
 - Clearer log messages when the poller starts, stops or fails. The debug log shows API calls, items found and duration of every poll.
 - The shortest poll interval is now 30 seconds.
@@ -342,6 +346,9 @@ The browser now warns before navigating away from the dashboard when there are u
 
 #### 🐛 Fixes
 - Automatische Jellyfin-Bibliotheksscans und die Einstellung `JELLYFIN_AUTO_REFRESH` entfernt. Ein vorhandener Wert wird ignoriert und aus der `config.json` gelöscht. Questorr liest jetzt nur noch aus Jellyfin, auch bei *Jetzt prüfen*.
+- „Jetzt verfügbar“-Meldungen konnten auf den falschen Titel verlinken und im falschen Channel landen. Kannte Jellyfin den Titel noch nicht, wurde ein ähnlicher Titel aus demselben Jahr akzeptiert. Questorr ordnet jetzt nach TMDB-ID zu. Fehlt sie, müssen die IMDb-/TVDB-ID oder Titel, Jahr und Medientyp exakt passen, und es darf nur einen solchen Eintrag geben.
+- Erfasst Jellyfin einen Titel später, als Seerr ihn meldet, sucht Questorr jetzt 6 Stunden statt rund 2 Minuten weiter. Danach ergänzt es den Button *Jetzt ansehen* oder verschiebt die Nachricht in den richtigen Channel, ohne sie doppelt zu posten.
+- `/subscribe series` verschickte fast nie eine DM, weil die Serie in Jellyfin nicht gefunden wurde. Bestehende Abos bleiben erhalten und werden zuerst ohne DM auf den aktuellen Stand gebracht. Danach wird jede neue Staffel genau einmal gemeldet, sobald sie eine Folge hat.
 - Stoppen und Starten des Bots während der ersten Abfrage konnte einen zweiten Timer hinterlassen, der sich nicht mehr stoppen ließ. Abfragen und manuelle Prüfungen überschneiden sich nicht mehr.
 - Beim Stoppen des Bots enden jetzt auch die Health-Alarme sowie die täglichen und wöchentlichen Posts.
 - War Jellyfin beim allerersten Start nicht erreichbar, konnten vorhandene Inhalte danach als neu gemeldet werden. Questorr wartet jetzt, bis Jellyfin antwortet.
@@ -357,6 +364,7 @@ The browser now warns before navigating away from the dashboard when there are u
 #### ⚡ Verbesserungen
 - Eine Abfrage ohne Änderungen braucht nur noch eine Anfrage statt bis zu fünf. Ältere Seiten werden nur gelesen, wenn sich etwas geändert hat, mindestens aber einmal pro Stunde.
 - Die Bibliotheksliste wird 15 Minuten zwischengespeichert, wartende Inhalte werden gemeinsam geladen, und Staffeln ohne Folgen werden nicht mehr bei jeder Abfrage geprüft.
+- Titel werden in einem kleinen Index gesucht, der einmal geladen und danach nur mit Änderungen aktualisiert wird, statt einer Suche pro Titel. Das beschleunigt auch `/collection`, `/cast`, `/discover` und ähnliche Befehle.
 - Bei Fehlern wie HTTP 503/429 wartet der Poller nach jedem Versuch länger und beachtet `Retry-After`.
 - Klarere Logmeldungen bei Start, Stopp und Fehlern des Pollers. Im Debug-Log stehen API-Aufrufe, gefundene Inhalte und Dauer jeder Abfrage.
 - Das kürzeste Abfrageintervall beträgt jetzt 30 Sekunden.

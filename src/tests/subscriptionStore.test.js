@@ -20,33 +20,38 @@ afterAll(() => fs.rmSync(TMP_DIR, { recursive: true, force: true }));
 
 describe("series subscriptions", () => {
   it("adds a series and returns it for the user", () => {
-    store.addSeries({ discordUserId: "u1", tmdbId: 1399, title: "GoT", seasonCount: 8 });
+    store.addSeries({ discordUserId: "u1", tmdbId: 1399, title: "GoT", seasons: [1, 2] });
     const subs = store.getSeriesByUser("u1");
     expect(subs).toHaveLength(1);
-    expect(subs[0]).toMatchObject({ tmdbId: 1399, title: "GoT", seasonCount: 8 });
+    expect(subs[0]).toMatchObject({ tmdbId: 1399, title: "GoT", seasonCount: 2, seasons: [1, 2] });
   });
 
   it("does not duplicate the same user+series", () => {
-    store.addSeries({ discordUserId: "u1", tmdbId: 1399, title: "GoT", seasonCount: 8 });
-    store.addSeries({ discordUserId: "u1", tmdbId: 1399, title: "GoT", seasonCount: 8 });
+    store.addSeries({ discordUserId: "u1", tmdbId: 1399, title: "GoT", seasons: [1] });
+    store.addSeries({ discordUserId: "u1", tmdbId: 1399, title: "GoT", seasons: [1] });
     expect(store.getSeriesByUser("u1")).toHaveLength(1);
   });
 
   it("removes a series", () => {
-    store.addSeries({ discordUserId: "u1", tmdbId: 1399, title: "GoT", seasonCount: 8 });
+    store.addSeries({ discordUserId: "u1", tmdbId: 1399, title: "GoT", seasons: [1] });
     expect(store.removeSeries("u1", 1399)).toBe(true);
     expect(store.getSeriesByUser("u1")).toEqual([]);
   });
 
-  it("updateSeasonCount changes the stored baseline", () => {
-    store.addSeries({ discordUserId: "u1", tmdbId: 1399, title: "GoT", seasonCount: 7 });
-    store.updateSeasonCount("u1", 1399, 8);
-    expect(store.getSeriesByUser("u1")[0].seasonCount).toBe(8);
+  it("addKnownSeasons adds seasons and never forgets one", () => {
+    store.addSeries({ discordUserId: "u1", tmdbId: 1399, title: "GoT", seasons: [1, 2] });
+    store.addKnownSeasons("u1", 1399, [10, 2]);
+    expect(store.getSeriesByUser("u1")[0]).toMatchObject({ seasonCount: 3, seasons: [1, 2, 10] });
+  });
+
+  it("does not claim to know the seasons when they could not be read", () => {
+    store.addSeries({ discordUserId: "u1", tmdbId: 1399, title: "GoT", seasons: undefined });
+    expect(store.getSeriesByUser("u1")[0]).not.toHaveProperty("seasons");
   });
 
   it("allSeries returns every subscription across users", () => {
-    store.addSeries({ discordUserId: "u1", tmdbId: 1, title: "A", seasonCount: 1 });
-    store.addSeries({ discordUserId: "u2", tmdbId: 2, title: "B", seasonCount: 1 });
+    store.addSeries({ discordUserId: "u1", tmdbId: 1, title: "A", seasons: [1] });
+    store.addSeries({ discordUserId: "u2", tmdbId: 2, title: "B", seasons: [1] });
     expect(store.allSeries()).toHaveLength(2);
   });
 });
@@ -68,7 +73,7 @@ describe("weekly opt-in", () => {
 
 describe("persistence", () => {
   it("round-trips series + weekly through save/load", () => {
-    store.addSeries({ discordUserId: "u1", tmdbId: 1399, title: "GoT", seasonCount: 8 });
+    store.addSeries({ discordUserId: "u1", tmdbId: 1399, title: "GoT", seasons: [1] });
     store.toggleWeekly("u1");
     store.save();
 
@@ -85,5 +90,7 @@ describe("persistence", () => {
     fs.writeFileSync(STORE_PATH, "{ broken");
     store.load();
     expect(store.allSeries()).toEqual([]);
+    store.save();
+    expect(fs.readFileSync(STORE_PATH + ".corrupt", "utf-8")).toBe("{ broken");
   });
 });

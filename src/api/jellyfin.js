@@ -147,65 +147,6 @@ export async function fetchLibraries(apiKey, baseUrl) {
 }
 
 /**
- * Find a Jellyfin item by its TMDB provider ID
- * @param {string} tmdbId - TMDB ID to search for
- * @param {string} mediaType - "movie" or "tv"
- * @param {string} apiKey - Jellyfin API key
- * @param {string} baseUrl - Jellyfin base URL
- * @returns {Promise<string|null>} Jellyfin item ID or null if not found
- */
-export async function findItemByTmdbId(tmdbId, mediaType, apiKey, baseUrl) {
-  try {
-    const itemType = mediaType === "movie" ? "Movie" : "Series";
-    const safeBase = new URL(baseUrl);
-    safeBase.pathname = safeBase.pathname.replace(/\/$/, "") + "/Items";
-    const url = safeBase.href;
-    const response = await withRetry(
-      () => jellyfinGet(url, {
-        headers: jellyfinAuthHeaders(apiKey),
-        params: {
-          Recursive: true,
-          AnyProviderIdEquals: `Tmdb.${tmdbId}`,
-          IncludeItemTypes: itemType,
-          Limit: 1,
-          Fields: "ProviderIds",
-        },
-        timeout: 5000,
-      }),
-      { label: `Jellyfin findByTmdb ${tmdbId}` }
-    );
-    const items = response.data?.Items || [];
-    if (items.length === 0) return null;
-
-    // Verify the returned item actually matches the queried TMDB ID. Some Jellyfin
-    // versions silently ignore AnyProviderIdEquals and return an arbitrary first
-    // item (Recursive=true + Limit=1), which would route every notification to the
-    // same wrong library. If the verification fails, return null so the caller's
-    // title-search fallback can take over.
-    const item = items[0];
-    const itemTmdbId =
-      item.ProviderIds?.Tmdb || item.ProviderIds?.tmdb || item.ProviderIds?.TMDB;
-    if (String(itemTmdbId) !== String(tmdbId)) {
-      logger.warn(
-        `[findItemByTmdbId] Jellyfin returned item ${item.Id} with TMDB=${itemTmdbId ?? "none"} for query TMDB=${tmdbId} – AnyProviderIdEquals filter appears to be ignored, falling back to title search`
-      );
-      return null;
-    }
-    return item.Id;
-  } catch (err) {
-    const status = err?.response?.status;
-    if (status === 401 || status === 403) {
-      logger.error(`[findItemByTmdbId] Jellyfin rejected request for TMDB ID ${tmdbId} (HTTP ${status}) — check JELLYFIN_API_KEY`);
-    } else if (status >= 500) {
-      logger.error(`[findItemByTmdbId] Jellyfin server error for TMDB ID ${tmdbId} (HTTP ${status}): ${err?.message || err}`);
-    } else {
-      logger.warn(`[findItemByTmdbId] Could not look up TMDB ID ${tmdbId} in Jellyfin: ${err?.message || err}${err?.code ? ` (${err.code})` : ""}`);
-    }
-    return null;
-  }
-}
-
-/**
  * Search the Jellyfin library by title and return movies/series that are
  * actually present (and carry a TMDB id, so they can be mapped to Seerr).
  * Used by /report autocomplete so users can only report issues on content
@@ -254,30 +195,50 @@ export async function searchJellyfinByName(query, apiKey, baseUrl, limit = 25, m
 }
 
 /**
- * Count the real seasons (excluding Specials / index 0) of a series in Jellyfin,
- * identified by its TMDB id. Returns the count, or null if the series isn't in
- * the library or the lookup fails. Used by the subscription poller to detect a
- * newly added season.
+ * Fetch one page of all movies and series, optionally only those Jellyfin saved
+ * since a point in time. Throws on failure.
+ * @returns {Promise<{ items: Array, serverTime: number }>}
  */
-export async function countSeriesSeasonsInJellyfin(tmdbId, apiKey, baseUrl) {
-  if (!apiKey || !baseUrl) return null;
+export async function fetchMoviesAndSeries(apiKey, baseUrl, { startIndex = 0, limit = 1000, savedSince } = {}) {
   try {
-    const seriesId = await findItemByTmdbId(tmdbId, "tv", apiKey, baseUrl);
-    if (!seriesId) return null;
-    const base = baseUrl.replace(/\/$/, "");
-    const res = await withRetry(
-      () => jellyfinGet(`${base}/Items`, {
-        headers: jellyfinAuthHeaders(apiKey),
-        params: { ParentId: seriesId, IncludeItemTypes: "Season", Fields: "IndexNumber", Limit: 100 },
-        timeout: 8000,
-      }),
-      { label: `Jellyfin seasons ${seriesId}` }
-    );
-    const seasons = res.data?.Items || [];
-    return seasons.filter((s) => Number(s.IndexNumber) >= 1).length;
+    const response = await jellyfinGet(`${baseUrl.replace(/\/$/, "")}/Items`, {
+      headers: jellyfinAuthHeaders(apiKey),
+      params: {
+        Recursive: true,
+        IncludeItemTypes: "Movie,Series",
+        ExcludeLocationTypes: "Virtual",
+        Fields: "ProviderIds,OriginalTitle,DateCreated",
+        EnableImages: false,
+        SortBy: "DateCreated",
+        SortOrder: "Ascending",
+        StartIndex: startIndex,
+        Limit: limit,
+        // Not MinDateLastSaved: Jellyfin 10.10 binds the wrong parameter for it
+        // and returns nothing. This one works without a user, too.
+        ...(savedSince && { MinDateLastSavedForUser: savedSince }),
+      },
+      timeout: 60000,
+    });
+    return {
+      items: response.data?.Items || [],
+      serverTime: Date.parse(response.headers?.date) || Date.now(),
+    };
   } catch (err) {
-    logger.warn(`[Jellyfin] countSeriesSeasonsInJellyfin error: ${err.message}`);
-    return null;
+    throw classifyError(err);
+  }
+}
+
+/** Fetch the seasons of a series. Throws on failure. */
+export async function fetchSeasons(seriesId, apiKey, baseUrl) {
+  try {
+    const response = await jellyfinGet(`${baseUrl.replace(/\/$/, "")}/Items`, {
+      headers: jellyfinAuthHeaders(apiKey),
+      params: { ParentId: seriesId, Recursive: true, IncludeItemTypes: "Season", ExcludeLocationTypes: "Virtual" },
+      timeout: 10000,
+    });
+    return response.data?.Items || [];
+  } catch (err) {
+    throw classifyError(err);
   }
 }
 
@@ -901,46 +862,6 @@ export async function fetchRandomJellyfinItem(apiKey, baseUrl, type = "Movie") {
     return items[0] || null;
   } catch (err) {
     logger.warn(`[Jellyfin] fetchRandomJellyfinItem error: ${err.message}`);
-    return null;
-  }
-}
-
-/**
- * Find a Jellyfin item by TMDB ID (standalone, no cache dependency)
- * @param {string} tmdbId
- * @param {string} mediaType - "movie" or "tv"
- * @param {string} title - Search title from TMDB
- * @param {string} apiKey
- * @param {string} baseUrl
- * @returns {Promise<string|null>} Jellyfin item ID or null
- */
-export async function findJellyfinItemByTmdbId(tmdbId, mediaType, title, apiKey, baseUrl) {
-  if (!apiKey || !baseUrl || !title) return null;
-  try {
-    const base = baseUrl.replace(/\/$/, "");
-    const itemType = mediaType === "movie" ? "Movie" : "Series";
-    const res = await withRetry(
-      () => jellyfinGet(`${base}/Items`, {
-        headers: jellyfinAuthHeaders(apiKey),
-        params: {
-          Recursive: true,
-          searchTerm: title,
-          IncludeItemTypes: itemType,
-          Fields: "ProviderIds,Name,ProductionYear",
-          Limit: 20,
-        },
-        timeout: 8000,
-      }),
-      { label: `Jellyfin search "${title}"` }
-    );
-    const items = res.data?.Items || [];
-    for (const item of items) {
-      const itemTmdbId = item.ProviderIds?.Tmdb || item.ProviderIds?.tmdb || item.ProviderIds?.TMDB;
-      if (String(itemTmdbId) === String(tmdbId)) return item.Id;
-    }
-    return null;
-  } catch (err) {
-    logger.warn(`[Jellyfin] findJellyfinItemByTmdbId error: ${err.message}`);
     return null;
   }
 }

@@ -33,8 +33,8 @@ import {
   fetchUserRecentlyPlayed,
   fetchUserRecentlyPlayedSeriesViaEpisodes,
   resolveJellyfinUserId,
-  findJellyfinItemByTmdbId,
 } from "../../api/jellyfin.js";
+import { findJellyfinItemByTmdbId } from "../../jellyfin/mediaIndex.js";
 import { buildJellyfinUrl, getTmdbApiKey, getSeerrUrl, getSeerrApiKey, getUserMappingsFromEnv } from "../helpers.js";
 import { isValidUrl } from "../../utils/url.js";
 import logger from "../../utils/logger.js";
@@ -174,7 +174,7 @@ export async function handleForYouCommand(interaction) {
 
         let jellyfinItemId = null;
         try {
-          jellyfinItemId = await findJellyfinItemByTmdbId(id, type, title, jfKey, jfBase);
+          jellyfinItemId = await findJellyfinItemByTmdbId(id, type, jfKey, jfBase);
         } catch { /* ignore */ }
 
         let seerrStatus = null;

@@ -1,7 +1,7 @@
 import { t } from "../../utils/botStrings.js";
 import { EmbedBuilder, ButtonBuilder, ButtonStyle, ActionRowBuilder } from "discord.js";
 import { fetchRequests } from "../../api/seerr.js";
-import { findJellyfinItemByTmdbId } from "../../api/jellyfin.js";
+import { findJellyfinItemByTmdbId } from "../../jellyfin/mediaIndex.js";
 import { getSeerrUrl, getSeerrApiKey, buildJellyfinUrl } from "../helpers.js";
 import { isValidUrl } from "../../utils/url.js";
 import { formatDate } from "../../utils/dateFormat.js";
@@ -78,7 +78,7 @@ async function enrichWatchableWithJellyfinIds(requestsOnPage) {
     const mediaType = r.media?.mediaType || r.type;
     if (!tmdbId || !r._resolvedTitle) return;
     try {
-      r._jellyfinItemId = await findJellyfinItemByTmdbId(tmdbId, mediaType, r._resolvedTitle, jfKey, jfBase);
+      r._jellyfinItemId = await findJellyfinItemByTmdbId(tmdbId, mediaType, jfKey, jfBase);
     } catch {
       r._jellyfinItemId = null;
     }
