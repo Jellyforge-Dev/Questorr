@@ -2,6 +2,9 @@ import crypto from "crypto";
 import { wasRecentlyNotified, markNotified } from "./notifyDedup.js";
 
 const running = new Map();
+// How often a message with a short dedup time was delivered. Such a message may be
+// wanted again within minutes and then needs another nonce.
+const deliveries = new Map();
 
 /** Run tasks with the same name one after the other, also after a failure. */
 export async function exclusive(name, task) {
@@ -44,9 +47,10 @@ export async function deliverOnce(key, send) {
   const name = [key.type, key.id, key.number ?? ""].join("|");
   return exclusive(`send|${name}`, async () => {
     if (isDelivered(key)) return { sent: false, duplicate: true };
-    const result = await send(nonceFor(name));
+    const result = await send(nonceFor(`${name}|${deliveries.get(name) ?? 0}`));
     if (result === false) return { sent: false };
     markNotified(key.type, key.id, key.number, key.ttlMs);
+    if (key.ttlMs) deliveries.set(name, (deliveries.get(name) ?? 0) + 1);
     return { sent: true, result };
   });
 }

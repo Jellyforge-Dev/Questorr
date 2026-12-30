@@ -147,6 +147,18 @@ describe("requests and recipients", () => {
     vi.setSystemTime(Date.now() + 31_000);
     await receive({ type: "MEDIA_APPROVED", id: 1 });
     expect(take()).toEqual([`dm:${ALEX}`, `dm:${ALEX}`]);
+    // Discord would silently drop the second message if the nonce was the same.
+    expect(options_[0].nonce).not.toBe(options_[1].nonce);
+  });
+
+  it("repeats a message with the same nonce when it is unknown whether it arrived", async () => {
+    const nonces = [];
+    const users = { fetch: async () => ({ send: async ({ nonce }) => { nonces.push(nonce); throw new Error("timeout"); } }) };
+    const body = { notification_type: "MEDIA_APPROVED", subject: "x", message: "x", media: { media_type: "tv", tmdbId: "1" }, request: { request_id: "1", requestedBy_username: "Alex" } };
+    await webhook.handleSeerrWebhook({ body }, null, { ...client, users });
+    await webhook.handleSeerrWebhook({ body }, null, { ...client, users });
+    expect(nonces).toHaveLength(2);
+    expect(nonces[0]).toBe(nonces[1]);
   });
 });
 
