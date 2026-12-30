@@ -4,6 +4,7 @@ npm-debug.log
 .gitignore
 .env
 config.json
+config/
 README.md
 CHANGELOG.md
 CONTRIBUTING.md

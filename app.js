@@ -1344,7 +1344,7 @@ function configureWebServer() {
       }
       if (Array.isArray(exportable.USERS)) exportable.USERS = exportable.USERS.map(({ password, ...u }) => u);
       exportable._exportedAt = new Date().toISOString();
-      exportable._questorrVersion = "2.4.4";
+      exportable._questorrVersion = JSON.parse(fs.readFileSync(path.join(__dirname, "package.json"), "utf-8")).version;
       const filename = "questorr-config-" + new Date().toISOString().slice(0, 10) + ".json";
       res.setHeader("Content-Disposition", "attachment; filename=" + filename);
       res.setHeader("Content-Type", "application/json");

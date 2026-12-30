@@ -27,7 +27,9 @@ jobs:
 
       - name: Extract version from package.json
         id: pkg
-        run: echo "version=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
+        run: |
+          echo "version=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
+          echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> $GITHUB_OUTPUT
 
       - name: Build and push – dev branch
         if: github.ref == 'refs/heads/dev'
@@ -37,6 +39,10 @@ jobs:
           push: true
           platforms: linux/amd64,linux/arm64
           tags: jellyforge/questorr:dev
+          build-args: |
+            VERSION=${{ steps.pkg.outputs.version }}-dev
+            REVISION=${{ github.sha }}
+            CREATED=${{ steps.pkg.outputs.created }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -48,6 +54,10 @@ jobs:
           push: true
           platforms: linux/amd64,linux/arm64
           tags: jellyforge/questorr:latest
+          build-args: |
+            VERSION=${{ steps.pkg.outputs.version }}
+            REVISION=${{ github.sha }}
+            CREATED=${{ steps.pkg.outputs.created }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -61,5 +71,9 @@ jobs:
           tags: |
             jellyforge/questorr:latest
             jellyforge/questorr:${{ steps.pkg.outputs.version }}
+          build-args: |
+            VERSION=${{ steps.pkg.outputs.version }}
+            REVISION=${{ github.sha }}
+            CREATED=${{ steps.pkg.outputs.created }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
