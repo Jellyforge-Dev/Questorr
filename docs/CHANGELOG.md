@@ -65,7 +65,7 @@
 
 #### 🔒 Security
 - Updated `body-parser` to 1.20.9 (GHSA-27r3-jxmh-p828). A single crafted request to the Questorr port could crash the bot, without a login or webhook secret.
-- API keys, tokens, passwords and `Authorization` headers are now removed from all log messages, including URLs, error details and stack traces (see above).
+- API keys, tokens, passwords and `Authorization` headers are now removed from log messages much more thoroughly, including URLs, error details and stack traces (see above). Please still check logs before you share them.
 
 #### ⚡ Improvements
 - A poll without changes now needs one request instead of up to five. Older pages are only read when something changed, and at least once an hour.
@@ -84,7 +84,7 @@
 - If TMDB takes longer than 2 seconds, the title suggestions can stay empty until you type another character.
 - Slash command descriptions and a few dashboard labels (e.g. the *Episodes*/*Seasons* rows in the library list) are only available in English.
 - Some npm dependencies still have open security advisories. They are planned for the next version.
-- The image still uses Node.js 20, which no longer receives security updates since the end of April 2026. An update is planned for the next version.
+- The image still uses Node.js 20, which has not received security updates since the end of April 2026. An update is planned for the next version.
 - With `LOG_LEVEL=debug`, the log contains the full Seerr webhooks, including user names and possibly email addresses. Do not share these logs without checking them.
 
 #### 📚 Docs
@@ -432,7 +432,7 @@ The browser now warns before navigating away from the dashboard when there are u
 
 #### 🔒 Sicherheit
 - `body-parser` auf 1.20.9 aktualisiert (GHSA-27r3-jxmh-p828). Eine einzelne präparierte Anfrage an den Questorr-Port konnte den Bot abstürzen lassen, ohne Login oder Webhook-Secret.
-- API-Keys, Tokens, Passwörter und `Authorization`-Header werden jetzt aus allen Logmeldungen entfernt, auch aus URLs, Fehlerdetails und Stacktraces (siehe oben).
+- API-Keys, Tokens, Passwörter und `Authorization`-Header werden jetzt deutlich gründlicher aus Logmeldungen entfernt, auch aus URLs, Fehlerdetails und Stacktraces (siehe oben). Prüfe Logs trotzdem, bevor du sie weitergibst.
 
 #### ⚡ Verbesserungen
 - Eine Abfrage ohne Änderungen braucht nur noch eine Anfrage statt bis zu fünf. Ältere Seiten werden nur gelesen, wenn sich etwas geändert hat, mindestens aber einmal pro Stunde.
