@@ -1112,7 +1112,7 @@ export function getEventButtons(eventType, variant = "CHANNEL") {
   };
 }
 
-function buildButtons(eventType, mediaType, tmdbId, imdbId, jellyfinItemId, variant = "CHANNEL", tmdbCollectionId = null) {
+export function buildButtons(eventType, mediaType, tmdbId, imdbId, jellyfinItemId, variant = "CHANNEL", tmdbCollectionId = null) {
   const components = [];
 
   const { showSeerr, showWatch, showImdb, showLetterboxd } = getEventButtons(eventType, variant);

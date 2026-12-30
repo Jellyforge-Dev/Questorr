@@ -233,22 +233,29 @@ export async function findJellyfinItemByTmdbId(tmdbId, mediaType, apiKey, baseUr
 }
 
 /**
- * Season numbers of a series that have at least one episode with a file, without
+ * Seasons of a series that have at least one episode with a file, without
  * specials. Null when the series is not in Jellyfin. Throws when Jellyfin cannot
  * be asked. Seasons listed in `known` are not checked for episodes again.
- * @returns {Promise<number[]|null>}
+ * @returns {Promise<{number: number, id: string, seriesId: string}[]|null>}
  */
-export async function getSeasonNumbers(tmdbId, apiKey, baseUrl, { known = [], getDetails } = {}) {
+export async function getSeasons(tmdbId, apiKey, baseUrl, { known = [], getDetails } = {}) {
   const seriesIds = await findJellyfinItemIds(tmdbId, "tv", apiKey, baseUrl, getDetails);
   if (seriesIds.length === 0) return null;
 
-  const numbers = new Set();
+  const seasons = new Map();
   for (const seriesId of seriesIds) {
     for (const season of await fetchSeasons(seriesId, apiKey, baseUrl)) {
       const number = season.IndexNumber;
-      if (!(number >= 1) || numbers.has(number)) continue;
-      if (known.includes(number) || (await seasonHasEpisodes({ ...season, SeriesId: seriesId }, apiKey, baseUrl))) numbers.add(number);
+      if (!(number >= 1) || seasons.has(number)) continue;
+      if (known.includes(number) || (await seasonHasEpisodes({ ...season, SeriesId: seriesId }, apiKey, baseUrl))) {
+        seasons.set(number, { number, id: season.Id, seriesId });
+      }
     }
   }
-  return [...numbers].sort((a, b) => a - b);
+  return [...seasons.values()].sort((a, b) => a.number - b.number);
+}
+
+/** Only the numbers of getSeasons(). */
+export async function getSeasonNumbers(...args) {
+  return (await getSeasons(...args))?.map((season) => season.number) ?? null;
 }

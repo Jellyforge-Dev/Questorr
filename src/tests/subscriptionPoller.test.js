@@ -17,12 +17,14 @@ const store = await import("../utils/subscriptionStore.js");
 const { botState } = await import("../bot/botState.js");
 const { checkNewSeasons, startSubscriptionPoller, stopSubscriptionPoller } = await import("../bot/subscriptionPoller.js");
 const { handleSubscribeCommand } = await import("../bot/commands/subscribe.js");
+const { default: cache } = await import("../utils/cache.js");
 const { resetMediaIndex } = await import("../jellyfin/mediaIndex.js");
 
 const HOUR = 60 * 60_000;
 let dms;
 let sendDm;
-const client = { users: { fetch: async (id) => ({ send: (text) => sendDm(id, text) }) } };
+let messages;
+const client = { users: { fetch: async (id) => ({ send: (message) => { messages.push(message); return sendDm(id, message.content); } }) } };
 const check = () => { vi.advanceTimersByTime(HOUR); return checkNewSeasons(client); };
 const stored = () => JSON.parse(fs.readFileSync(STORE, "utf-8")).series;
 /** Subscriptions as written by v2.4.5 and older. */
@@ -45,6 +47,8 @@ beforeEach(() => {
   resetMediaIndex();
   store.clear();
   dms = [];
+  messages = [];
+  for (const key of ["SEERR_URL", "JELLYFIN_SERVER_ID", "NOTIF_BUTTONS_MEDIA_AVAILABLE_DM"]) delete process.env[key];
   sendDm = async (id, text) => { dms.push(`${id} ${text}`); };
 });
 afterEach(() => { stopSubscriptionPoller(); vi.useRealTimers(); });
@@ -173,6 +177,85 @@ describe("new seasons", () => {
     await check();
     await check();
     expect(attempts).toEqual(["u1", "blocked", "u1"]);
+  });
+});
+
+describe("buttons", () => {
+  const links = (message) => Object.fromEntries((message.components || []).flatMap((row) => row.toJSON().components).map((b) => [b.label, b.url]));
+  const newSeason = async (...numbers) => {
+    await subscribe();
+    numbers.forEach((number) => jf.addSeason("show", number));
+    await check();
+  };
+  let tmdb;
+  beforeEach(() => {
+    process.env.SEERR_URL = "http://seerr:5055";
+    tmdb = vi.fn(async () => ({ data: { id: 1, name: "Show", external_ids: { imdb_id: "tt0182576" } } }));
+    const get = jf.axios.get;
+    jf.axios.get = (url, config) => (url.includes("api.themoviedb.org") ? tmdb(url) : get(url, config));
+    cache.clearAll();
+  });
+
+  it("link a single new season directly, with Seerr and IMDb of the series", async () => {
+    await newSeason(4);
+    expect(messages).toHaveLength(1);
+    const found = links(messages[0]);
+    expect(found.btn_watch_now).toMatch(/^http:\/\/jf.*id=show-s4(&|$)/);
+    expect(found.btn_view_seerr).toBe("http://seerr:5055/tv/1");
+    expect(found.btn_imdb).toBe("https://www.imdb.com/title/tt0182576/");
+    expect(messages[0]).toMatchObject({ content: "Show: 4", enforceNonce: true });
+  });
+
+  it("link the series when several seasons are new", async () => {
+    await newSeason(4, 5);
+    expect(links(messages[0]).btn_watch_now).toMatch(/id=show(&|$)/);
+  });
+
+  it("follow the button settings of the dashboard", async () => {
+    process.env.NOTIF_BUTTONS_MEDIA_AVAILABLE_DM = "watch,-seerr,-imdb";
+    await newSeason(4);
+    expect(Object.keys(links(messages[0]))).toEqual(["btn_watch_now"]);
+    process.env.NOTIF_BUTTONS_MEDIA_AVAILABLE_DM = "-watch,-seerr,-imdb";
+    jf.addSeason("show", 5);
+    await check();
+    expect(messages[1].components).toBeUndefined();
+    expect(dms).toEqual(["u1 Show: 4", "u1 Show: 5"]);
+  });
+
+  it("do not stop the DM when TMDB fails", async () => {
+    tmdb.mockRejectedValue(Object.assign(new Error("x"), { response: { status: 404 } }));
+    await newSeason(4);
+    expect(dms).toEqual(["u1 Show: 4"]);
+    expect(links(messages[0])).not.toHaveProperty("btn_imdb");
+    expect(links(messages[0])).toHaveProperty("btn_watch_now");
+  });
+
+  it("are left out when Discord rejects them", async () => {
+    sendDm = async (id, text) => {
+      if (messages.at(-1).components) throw Object.assign(new Error("Invalid Form Body"), { code: 50035 });
+      dms.push(`${id} ${text}`);
+    };
+    await newSeason(4);
+    await check();
+    expect(dms).toEqual(["u1 Show: 4"]);
+    expect(messages).toHaveLength(2);
+  });
+
+  it("are not a reason to send twice after a timeout; the repetition has the same nonce", async () => {
+    sendDm = async () => { throw Object.assign(new Error("aborted"), { name: "AbortError" }); };
+    await newSeason(4);
+    expect(messages).toHaveLength(1);
+    await check();
+    expect(messages).toHaveLength(2);
+    expect(messages[1].nonce).toBe(messages[0].nonce);
+  });
+
+  it("need no further requests while there is no new season", async () => {
+    await subscribe();
+    tmdb.mockClear(); // the command itself loads the title
+    cache.clearAll();
+    await check();
+    expect(tmdb).not.toHaveBeenCalled();
   });
 });
 
