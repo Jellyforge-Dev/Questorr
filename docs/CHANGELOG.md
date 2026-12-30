@@ -30,7 +30,7 @@
 #### ✨ New
 - Season and episode notifications from the Jellyfin poller now show the poster and backdrop of the show, a description and a *View on Seerr* button.
 - New Questorr logo with separate versions for the dark and light theme, a matching icon and a new bot avatar (see above).
-- The DM about a new season of a subscribed series now has buttons, e.g. to watch the season. They follow the button settings of the DM for available titles.
+- The DM about a new season of a subscribed series now looks like the other availability messages, with poster and title. It also has buttons, e.g. to watch the season. They follow the button settings of the DM for available titles.
 - Newer Seerr versions can store several Discord IDs per user. Questorr uses the `requestedBy_settings_discordIds` field if it contains exactly one ID. With several IDs, map the user in the dashboard (step 5). Existing mappings always come first.
 
 #### 🐛 Fixes
@@ -55,6 +55,8 @@
 - Movies and series that Seerr knows but nobody requested (e.g. added in Radarr/Sonarr) were never announced. Better versions of old movies are still not announced as new.
 - Seasons and episodes were looked up in Seerr with the wrong id. This caused "Error checking media status" warnings and delays, and could suppress messages.
 - Log messages with an additional error text were hard to read or incomplete.
+- The title suggestions while typing could stay empty and log "Unknown interaction" (10062) or "already been acknowledged" (40060) when TMDB was slow. Questorr now answers within 2 seconds, if necessary without details such as the number of seasons, and never twice. Fast typing also causes far fewer TMDB requests.
+- The DM about several new seasons used the singular ("Season 15, 16 … is"). Corrected in all languages.
 
 #### 🔒 Security
 - Updated `body-parser` to 1.20.9 (GHSA-27r3-jxmh-p828). A single crafted request to the Questorr port could crash the bot, without a login or webhook secret.
@@ -371,7 +373,7 @@ The browser now warns before navigating away from the dashboard when there are u
 #### ✨ Neu
 - Staffel- und Episoden-Meldungen des Jellyfin-Pollers zeigen jetzt Poster und Hintergrundbild der Serie, eine Beschreibung und einen *In Seerr ansehen*-Button.
 - Neues Questorr-Logo mit eigener Version für den dunklen und den hellen Modus, dazu ein passendes Icon und ein neuer Bot-Avatar (siehe oben).
-- Die DM über eine neue Staffel einer abonnierten Serie hat jetzt Buttons, z. B. zum Ansehen der Staffel. Es gelten die Button-Einstellungen der DM für verfügbare Titel.
+- Die DM über eine neue Staffel einer abonnierten Serie sieht jetzt aus wie die anderen Verfügbarkeitsmeldungen, mit Poster und Titel. Außerdem hat sie Buttons, z. B. zum Ansehen der Staffel. Es gelten die Button-Einstellungen der DM für verfügbare Titel.
 - Neuere Seerr-Versionen können mehrere Discord-IDs pro Benutzer speichern. Questorr verwendet das Feld `requestedBy_settings_discordIds`, wenn es genau eine ID enthält. Bei mehreren IDs ordne den Benutzer im Dashboard zu (Schritt 5). Bestehende Zuordnungen haben immer Vorrang.
 
 #### 🐛 Fixes
@@ -396,6 +398,8 @@ The browser now warns before navigating away from the dashboard when there are u
 - Filme und Serien, die Seerr kennt, aber niemand angefragt hat (z. B. in Radarr/Sonarr hinzugefügt), wurden nie gemeldet. Bessere Versionen alter Filme werden weiterhin nicht als neu gemeldet.
 - Staffeln und Episoden wurden in Seerr mit der falschen ID abgefragt. Das verursachte „Error checking media status“-Warnungen und Verzögerungen und konnte Meldungen unterdrücken.
 - Logmeldungen mit zusätzlichem Fehlertext waren schwer lesbar oder unvollständig.
+- Die Titelvorschläge beim Tippen konnten leer bleiben und „Unknown interaction“ (10062) oder „already been acknowledged“ (40060) ins Log schreiben, wenn TMDB langsam war. Questorr antwortet jetzt innerhalb von 2 Sekunden, notfalls ohne Details wie die Staffelzahl, und nie doppelt. Schnelles Tippen löst außerdem deutlich weniger TMDB-Anfragen aus.
+- Die DM über mehrere neue Staffeln stand in der Einzahl („Staffel 15, 16 … ist“). In allen Sprachen korrigiert.
 
 #### 🔒 Sicherheit
 - `body-parser` auf 1.20.9 aktualisiert (GHSA-27r3-jxmh-p828). Eine einzelne präparierte Anfrage an den Questorr-Port konnte den Bot abstürzen lassen, ohne Login oder Webhook-Secret.
