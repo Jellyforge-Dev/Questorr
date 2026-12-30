@@ -43,6 +43,9 @@
 - Episodes that Jellyfin only lists as *missing*, and seasons without any available episode, are no longer announced.
 - The requester's avatar was missing on requests made directly in Seerr. The avatar of the mapped Discord user is now used.
 
+#### 🔒 Security
+- Updated `body-parser` to 1.20.9 (GHSA-27r3-jxmh-p828). A single crafted request to the Questorr port could crash the bot, without a login or webhook secret.
+
 #### ⚡ Improvements
 - A poll without changes now needs one request instead of up to five. Older pages are only read when something changed, and at least once an hour.
 - The library list is cached for 15 minutes, waiting items are loaded together, and seasons without episodes are no longer checked on every poll.
@@ -360,6 +363,9 @@ The browser now warns before navigating away from the dashboard when there are u
 - Staffel- und Episoden-Meldungen kamen, bevor Jellyfin die Dateien erkannt hatte. Sie warten jetzt wie Filme und Serien auf Metadaten (bis zu etwa 30 Minuten).
 - Episoden, die Jellyfin nur als *fehlend* führt, und Staffeln ohne verfügbare Episode werden nicht mehr gemeldet.
 - Bei direkt in Seerr gestellten Anfragen fehlte das Bild des Anfragers. Jetzt wird der Avatar des zugeordneten Discord-Nutzers verwendet.
+
+#### 🔒 Sicherheit
+- `body-parser` auf 1.20.9 aktualisiert (GHSA-27r3-jxmh-p828). Eine einzelne präparierte Anfrage an den Questorr-Port konnte den Bot abstürzen lassen, ohne Login oder Webhook-Secret.
 
 #### ⚡ Verbesserungen
 - Eine Abfrage ohne Änderungen braucht nur noch eine Anfrage statt bis zu fünf. Ältere Seiten werden nur gelesen, wenn sich etwas geändert hat, mindestens aber einmal pro Stunde.
