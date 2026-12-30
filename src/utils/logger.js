@@ -8,6 +8,42 @@ import DailyRotateFile from "winston-daily-rotate-file";
 import path from "path";
 import fs from "fs";
 import { redactSecrets } from "./redact.js";
+import { describeError } from "./describeError.js";
+
+const SPLAT = Symbol.for("splat");
+const LEVEL = Symbol.for("level");
+const MAX_OBJECT_LENGTH = 1000;
+
+function describe(value) {
+  if (value instanceof Error) return describeError(value);
+  if (typeof value !== "object" || value === null) return String(value);
+  try {
+    return JSON.stringify(value, (_key, nested) => (nested instanceof Error ? describeError(nested) : nested)).slice(0, MAX_OBJECT_LENGTH);
+  } catch {
+    return String(value); // e.g. circular
+  }
+}
+
+// Turns every log call into a plain { level, message, stack }. Winston only shows
+// `logger.warn("text:", "reason")` as "text:", and it would write all fields of
+// an Axios error to the log file, including the request headers with the API key.
+const plainMessage = winston.format((info) => {
+  const args = (info[SPLAT] || []).filter((arg) => arg !== undefined);
+  let message;
+  if (info instanceof Error) {
+    message = describeError(info);
+  } else {
+    message = String(info.message);
+    // Winston has already appended the message of a first object argument.
+    const appended = args[0]?.message && ` ${args[0].message}`;
+    if (appended && message.endsWith(appended)) message = message.slice(0, -appended.length);
+    message = message.replace(/%s/g, (token) => (args.length > 0 ? describe(args.shift()) : token));
+    message = [message, ...args.map(describe)].join(" ");
+  }
+  // The format runs again for each log file, then the stack is already in `info`.
+  const stack = (info[SPLAT] || []).find((arg) => arg instanceof Error)?.stack ?? info.stack;
+  return { level: info.level, [LEVEL]: info[LEVEL], message, ...(stack && { stack }) };
+});
 
 // Scrub secrets (API keys, bearer tokens, passwords) from message + stack before
 // anything is written to disk or surfaced via the dashboard /api/logs endpoints.
@@ -55,8 +91,7 @@ const level = () => {
 
 // Define log format
 const format = winston.format.combine(
-  winston.format.errors({ stack: true }),
-  winston.format.splat(),
+  plainMessage(),
   redactFormat(),
   winston.format.timestamp({ format: "YYYY-MM-DD HH:mm:ss" }),
   winston.format.json()
@@ -64,7 +99,6 @@ const format = winston.format.combine(
 
 // Define console format (more readable)
 const consoleFormat = winston.format.combine(
-  winston.format.splat(),
   redactFormat(),
   winston.format.colorize({ all: true }),
   winston.format.timestamp({ format: "YYYY-MM-DD HH:mm:ss" }),

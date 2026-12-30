@@ -29,6 +29,7 @@ vi.mock("../utils/seerrUrl.js", () => ({
 }));
 
 import axios from "axios";
+import logger from "../utils/logger.js";
 import { checkMediaStatus, sendRequest, fetchSeerrUserRequestsFull } from "../api/seerr.js";
 
 describe("fetchSeerrUserRequestsFull", () => {
@@ -108,6 +109,16 @@ describe("checkMediaStatus", () => {
     const result = await checkMediaStatus(999, "movie", [], "http://seerr", "key");
     expect(result.exists).toBe(false);
     expect(result.available).toBe(false);
+  });
+
+  it("logs media type, TMDB id, status and code when the check fails", async () => {
+    const failure = (props) => Object.assign(new Error("boom"), props);
+    axios.get.mockRejectedValueOnce(failure({ code: "ERR_BAD_RESPONSE", response: { status: 500 } }));
+    expect(await checkMediaStatus(1434, "tv", [], "http://seerr", "key")).toEqual({ exists: false, available: false });
+    expect(logger.warn).toHaveBeenLastCalledWith("[SEERR] Could not check the status of tv (TMDB 1434): boom (ERR_BAD_RESPONSE, HTTP 500)");
+    axios.get.mockRejectedValueOnce(failure({ message: "timeout of 8000ms exceeded", code: "ECONNABORTED" }));
+    await checkMediaStatus(550, "movie", [], "http://seerr", "key");
+    expect(logger.warn).toHaveBeenLastCalledWith("[SEERR] Could not check the status of movie (TMDB 550): timeout of 8000ms exceeded (ECONNABORTED)");
   });
 
   it("checks all seasons for TV show", async () => {

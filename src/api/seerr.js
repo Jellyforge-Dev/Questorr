@@ -5,6 +5,7 @@
 
 import axios from "axios";
 import logger from "../utils/logger.js";
+import { describeError } from "../utils/describeError.js";
 import { TIMEOUTS, CACHE_TTL } from "../lib/constants.js";
 import { getSeerrApiUrl } from "../utils/seerrUrl.js";
 import { withRetry } from "../utils/axiosRetry.js";
@@ -363,7 +364,7 @@ export async function checkMediaStatus(
     if (err.response && err.response.status === 404) {
       return { exists: false, available: false };
     }
-    logger.warn("Error checking media status:", err?.message || err);
+    logger.warn(`[SEERR] Could not check the status of ${mediaType} (TMDB ${tmdbId}): ${describeError(err)}`);
     return { exists: false, available: false };
   }
 }
