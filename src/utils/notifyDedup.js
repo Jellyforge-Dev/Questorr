@@ -57,8 +57,8 @@ function dedupKey(mediaType, tmdbId, seasonNumber) {
 
 /**
  * @param {"movie"|"tv"} mediaType @param {string|number} tmdbId
- * @param {number} [seasonNumber] - when given, dedups per season instead of
- *   per title, so a show with multiple seasons becoming available within the
+ * @param {number|string} [seasonNumber] - season ("24") or episode ("24e1").
+ *   When given, dedups per season or episode instead of per title, so a show with multiple seasons becoming available within the
  *   TTL window still gets a notification for each one.
  * @param {number} [ttlMs] - overrides the default 48h TTL for this entry.
  *   Used for keys that fall back to a less-specific identifier (e.g. tmdbId

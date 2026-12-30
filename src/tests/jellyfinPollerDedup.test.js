@@ -18,7 +18,8 @@ vi.mock("../utils/logger.js", () => ({
   default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-const { doNotify, hasFullMetadata } = await import("../bot/jellyfinPoller.js");
+const { pendingRequests } = await import("../bot/botState.js");
+const { doNotify, hasFullMetadata, notifyItem } = await import("../bot/jellyfinPoller.js");
 
 function makeClient(send) {
   return { channels: { fetch: vi.fn(async () => ({ send })) } };
@@ -301,5 +302,54 @@ describe("jellyfinPoller season/episode artwork and Seerr link", () => {
   it("keeps the item's own TMDB id for dedup", async () => {
     await sent(season);
     expect(markPosted).toHaveBeenCalledWith(expect.objectContaining({ tmdbId: "999001", seasonNumber: 3 }));
+  });
+});
+
+describe("seasons and episodes have their own TMDB ids", () => {
+  const season = { Type: "Season", Name: "Staffel 24", Id: "jf-s24", SeriesName: "Family Guy", IndexNumber: 24, ProviderIds: { Tmdb: "484484" } };
+  const episode = (id, number, tmdbId) => ({
+    Type: "Episode", Name: `Folge ${number}`, Id: id, SeriesName: "Family Guy", ParentIndexNumber: 24, IndexNumber: number, ProviderIds: { Tmdb: tmdbId },
+  });
+  let send;
+  const notify = (item) => notifyItem(makeClient(send), item, "key", "http://jf");
+
+  beforeEach(() => {
+    Object.assign(process.env, { SEERR_URL: "http://seerr", SEERR_API_KEY: "REPLACE_ME", JELLYFIN_NOTIFY_SEASONS: "true", JELLYFIN_NOTIFY_EPISODES: "true", JELLYFIN_NOTIFY_SERIES: "true" });
+    // Every id is known to Seerr, as if it belonged to a tracked series.
+    checkMediaStatus.mockResolvedValue({ exists: true, status: 5, data: { mediaInfo: { status: 5, requests: [{ status: 5 }] } } });
+    send = vi.fn(async () => ({ id: "m" }));
+  });
+  afterEach(() => {
+    for (const key of ["SEERR_URL", "SEERR_API_KEY", "JELLYFIN_NOTIFY_SEASONS", "JELLYFIN_NOTIFY_EPISODES", "JELLYFIN_NOTIFY_SERIES"]) delete process.env[key];
+    pendingRequests.clear();
+  });
+
+  it("never asks Seerr about them and always announces them", async () => {
+    await notify(season);
+    await notify(episode("e1", 1, "6676747"));
+    await notify(episode("e2", 2, "6676749"));
+    expect(checkMediaStatus).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not mistake them for a requested series with the same number", async () => {
+    pendingRequests.set("484484-tv", new Set(["1"]));
+    await notify(season);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("still asks Seerr about a series, with the id of the series", async () => {
+    await notify({ Type: "Series", Name: "Family Guy", Id: "jf-show", ProviderIds: { Tmdb: "1434" } });
+    expect(checkMediaStatus).toHaveBeenCalledWith("1434", "tv", [], "http://seerr", "REPLACE_ME");
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("gives every episode its own dedup key, even if they carry the id of the series", async () => {
+    await notify(episode("e1", 1, "1434"));
+    await notify(episode("e2", 2, "1434"));
+    await notify({ ...season, ProviderIds: { Tmdb: "1434" } });
+    const keys = markPosted.mock.calls.map(([entry]) => `${entry.tmdbId}-${entry.seasonNumber}`);
+    expect(keys).toEqual(["1434-24e1", "1434-24e2", "1434-24"]);
+    expect(shouldPost.mock.calls.map(([entry]) => `${entry.tmdbId}-${entry.seasonNumber}`)).toEqual(keys);
   });
 });

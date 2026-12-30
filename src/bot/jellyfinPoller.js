@@ -728,6 +728,21 @@ export async function processPendingMetadata(client, apiKey, baseUrl) {
 
 // ─── Item Notification ────────────────────────────────────────────────────────
 
+// Seerr tracks movies and whole series. Seasons and episodes have TMDB ids of
+// their own, which mean nothing to Seerr or belong to an unrelated series.
+// Using the id of the parent series instead would be wrong as well: Seerr knows
+// almost every series, so nearly all seasons and episodes would be skipped.
+function isTrackedBySeerr(itemType) {
+  return itemType === "Movie" || itemType === "Series";
+}
+
+// Distinguishes seasons and episodes that carry the TMDB id of their series.
+function getDedupNumber(item) {
+  if (item.Type === "Season") return item.IndexNumber ?? undefined;
+  if (item.Type !== "Episode" || item.ParentIndexNumber == null) return undefined;
+  return item.IndexNumber == null ? item.ParentIndexNumber : `${item.ParentIndexNumber}e${item.IndexNumber}`;
+}
+
 /**
  * Announce an item, or decide that it is not announced.
  * @returns {Promise<boolean>} false when the item has to wait and be tried again
@@ -746,20 +761,14 @@ export async function notifyItem(client, item, apiKey, baseUrl, firstSeen = Date
   const tmdbId  = item.ProviderIds?.Tmdb  || item.ProviderIds?.tmdb  || null;
   const tmdbType = itemType === "Movie" ? "movie" : "tv";
 
-  // A show's Jellyfin Season/Episode items share the series' TMDB id, so
-  // without this the dedup key alone ("tv-<tmdbId>") would treat any season
-  // becoming available within the TTL window as a duplicate of an earlier one.
-  const seasonNumber =
-    itemType === "Season" ? item.IndexNumber ?? undefined :
-    itemType === "Episode" ? item.ParentIndexNumber ?? undefined :
-    undefined;
+  const seasonNumber = getDedupNumber(item);
 
   // Round 12: PRIMARY dedup — if this TMDB ID was requested via Questorr/Seerr,
   // skip the poller notification. The Seerr MEDIA_AVAILABLE webhook will send
   // the proper "Now Available!" notification with the Seerr button + DM the
   // requester. This prevents the double-post that became visible after Round 11
   // (faster poll + library-refresh trigger made the poller outpace the webhook).
-  if (tmdbId) {
+  if (tmdbId && isTrackedBySeerr(itemType)) {
     const requestKey = `${tmdbId}-${tmdbType}`;
     if (pendingRequests.has(requestKey)) {
       logger.info(`[Jellyfin Poller] Skipping "${item.Name}" — pendingRequest exists (requested via Questorr/Seerr; the Seerr MEDIA_AVAILABLE webhook will deliver the "Now Available!" notification)`);
@@ -870,13 +879,7 @@ export async function doNotify(client, item, apiKey, baseUrl, libraryMap, librar
   const imdbId  = item.ProviderIds?.Imdb  || item.ProviderIds?.imdb  || null;
   const tmdbType = itemType === "Movie" ? "movie" : "tv";
 
-  // A show's Jellyfin Season/Episode items share the series' TMDB id, so
-  // without this the dedup key alone ("tv-<tmdbId>") would treat any season
-  // becoming available within the TTL window as a duplicate of an earlier one.
-  const seasonNumber =
-    itemType === "Season" ? item.IndexNumber ?? undefined :
-    itemType === "Episode" ? item.ParentIndexNumber ?? undefined :
-    undefined;
+  const seasonNumber = getDedupNumber(item);
 
   // TERTIARY dedup (#3): if the title is tracked in Seerr (it was requested
   // there — by anyone, including directly in the Seerr UI), the poller must NOT
@@ -885,7 +888,7 @@ export async function doNotify(client, item, apiKey, baseUrl, libraryMap, librar
   // This catches the common race where the poller spots the file before Seerr
   // flags availability — the source of the "📺 New in Jellyfin" + "🎉 Now
   // Available!" double-post. Fail-open: any lookup error falls through to post.
-  if (tmdbId && process.env.SEERR_URL && process.env.SEERR_API_KEY) {
+  if (tmdbId && isTrackedBySeerr(itemType) && process.env.SEERR_URL && process.env.SEERR_API_KEY) {
     try {
       const seerr = await checkMediaStatus(tmdbId, tmdbType, [], process.env.SEERR_URL, process.env.SEERR_API_KEY);
       if (seerr && typeof seerr.status === "number" && seerr.status >= 2) {
