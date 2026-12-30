@@ -19,7 +19,7 @@ Found a bug? Please help us fix it!
 - Your environment (Node.js version, OS, etc.)
 - Screenshots if applicable
 
-[Open a bug report](https://github.com/openVESSL/Questorr/issues/new?labels=bug&template=bug_report.md)
+[Open a bug report](https://github.com/Jellyforge-Dev/Questorr/issues/new?template=bug_report.yml)
 
 ### 💡 Suggest Features
 
@@ -32,7 +32,7 @@ Have an idea to improve Questorr?
 - Explain the expected behavior
 - Discuss the implementation approach
 
-[Suggest a feature](https://github.com/openVESSL/Questorr/issues/new?labels=enhancement&template=feature_request.md)
+[Suggest a feature](https://github.com/Jellyforge-Dev/Questorr/issues/new?template=feature_request.yml)
 
 ### 📝 Improve Documentation
 
@@ -44,12 +44,11 @@ Questorr supports multiple languages! Help make it accessible to more users by c
 
 **Currently supported languages:**
 - English (en) - Base language
-- German (de) - Fully translated
-- Swedish (sv) - Available
+- German (de), French (fr), Spanish (es), Brazilian Portuguese (pt_br) and Swedish (sv) - Fully translated
 
 #### How to Add a New Language
 
-1. Copy `locales/template.json` to `locales/<language_code>.json` (e.g., `locales/fr.json` for French)
+1. Copy `src/locales/template.json` to `src/locales/<language_code>.json` (e.g., `src/locales/it.json` for Italian). This covers the dashboard. The Discord messages are in `src/utils/botStrings.js`
 2. Update the `_meta` section with your language information:
 ```json
 {
@@ -119,11 +118,11 @@ Questorr supports multiple languages! Help make it accessible to more users by c
 3. Add your locale file and commit:
 
    ```bash
-   git add locales/<language_code>.json
+   git add src/locales/<language_code>.json
    git commit -m "feat: add <Language Name> translation"
    ```
 
-4. Push and [open a Pull Request](https://github.com/openVESSL/Questorr/compare) against the `main` branch
+4. Push and [open a Pull Request](https://github.com/Jellyforge-Dev/Questorr/compare) against the `dev` branch
 
 #### Common Placeholders
 
@@ -135,7 +134,7 @@ Questorr supports multiple languages! Help make it accessible to more users by c
 - `<a href="...">text</a>` - Links
 
 **Automatic Detection:**
-The system automatically scans the `locales/` directory, reads the `_meta` section, populates the language dropdown, loads translations when selected, and falls back to English if translation is missing.
+The system automatically scans the `src/locales/` directory, reads the `_meta` section, populates the language dropdown, loads translations when selected, and falls back to English if translation is missing.
 
 ### 🔧 Submit Code Changes
 
@@ -178,7 +177,7 @@ git commit -m "feat: add awesome feature"
 git push origin feature/your-feature-name
 ```
 
-Then [open a PR](https://github.com/openVESSL/Questorr/compare) against the `main` branch.
+Then [open a PR](https://github.com/Jellyforge-Dev/Questorr/compare) against the `dev` branch.
 
 #### PR Guidelines
 

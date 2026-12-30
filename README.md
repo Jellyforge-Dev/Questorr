@@ -55,7 +55,7 @@
 | 🚦 Per-user quota | Optional rolling 7-day request limit per user, with bypass roles and unlimited users |
 | 🔔 Smart notifications | Rich Discord embeds for all Seerr events (pending, approved, available, declined, failed, issues) |
 | 📺 Channel routing | Notifications automatically routed to the correct channel based on Radarr/Sonarr root folder |
-| 🔕 Private events | New request and declined notifications go directly to the requester as a DM — not to the public channel |
+| 🔕 Private events | New requests go to the admin channel and as a DM to the requester, declined requests only as a DM — never to a library channel |
 | ✉️ Private DMs | Users receive a DM when their requested content is approved, declined or becomes available |
 | 🔘 Button toggles | Choose which buttons (View on Seerr, Watch Now, Letterboxd, IMDb) appear on notification embeds |
 | 👤 User mapping | Link Discord accounts to Seerr accounts so requests appear from the correct user |
@@ -246,7 +246,7 @@ Use the **Test Buttons** button to send a preview notification to your admin cha
 |---|---|---|
 | `WEBHOOK_PORT` | Web server port | `8282` |
 | `LOG_LEVEL` | `error` / `warn` / `info` / `verbose` / `debug` | `info` |
-| `TRUST_PROXY` | Set to `false` to disable trust proxy (e.g. without reverse proxy) | `true` |
+| `TRUST_PROXY` | Number of reverse proxies in front of Questorr. Set to `false` without a reverse proxy | `1` |
 
 All other settings are managed through the web dashboard and saved to `config/config.json`.
 
@@ -266,7 +266,7 @@ Questorr includes the following security hardening:
 | Configurable trust proxy | `TRUST_PROXY=false` disables proxy trust for direct deployments |
 | Directory permissions | Config directories created with `0o755` instead of `0o777` |
 | Audit logging | Webhook secret and widget API key access are logged |
-| Dependency updates | All npm dependencies updated, 0 known vulnerabilities |
+| Dependency updates | Security advisories for npm dependencies are reviewed and fixed with updates |
 
 ---
 
@@ -326,8 +326,8 @@ Got an idea? [Open a feature request](https://github.com/Jellyforge-Dev/Questorr
 ![Recommendations](docs/GIFs/Miscellaneous_Recommendation-BotSetup.gif)
 
 > Daily Random Pick and Daily Recommendation post automatically on a
-> schedule you set in Step 7 — one surfaces a random title from your
-> existing Jellyfin library, the other a fresh TMDB suggestion.
+> schedule you set in Step 7. Daily Random Pick suggests a title from TMDB,
+> Daily Recommendation picks one from your existing Jellyfin library.
 
 </details>
 
@@ -439,6 +439,11 @@ Got an idea? [Open a feature request](https://github.com/Jellyforge-Dev/Questorr
 docker pull jellyforge/questorr:latest
 docker compose up -d
 ```
+
+> **Updating from v2.4.5 or older?** Questorr no longer starts Jellyfin library
+> scans, and the avatar of your bot is replaced once. If you use separate channels
+> for episodes or seasons, select them again in Step 4 and save. Details are in the
+> [changelog](docs/CHANGELOG.md).
 
 ---
 

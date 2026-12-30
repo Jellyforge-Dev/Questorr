@@ -117,7 +117,8 @@ available, declined, failed. No options — it always shows the caller's request
 ### 🔔 `/subscribe …`
 Manage personal subscriptions. Four subcommands:
 - **`/subscribe series <title>`** — get a **DM when a new season** of that series
-  appears on Jellyfin. `title` is autocompleted.
+  appears on Jellyfin, as soon as it has an episode. The DM shows the poster and the
+  buttons of the DM for available titles. `title` is autocompleted.
 - **`/subscribe remove <title>`** — unsubscribe from a series. `title` autocompletes
   to **your own** subscriptions only.
 - **`/subscribe weekly`** — toggle a **personalised weekly recommendation DM** on/off.
@@ -232,8 +233,9 @@ Some events (e.g. *Media available*) don't include the root folder in the payloa
 Questorr then asks Seerr, and Radarr/Sonarr, before falling back.
 
 ### 🔕 Private events & DMs
-- **Pending approval** and **declined** notifications go **only as a DM** to the
-  requester — never to a public channel.
+- **Pending approval** goes to the **admin channel** and as a DM to the requester.
+  **Declined** goes **only as a DM** to the requester. Set a private admin channel,
+  otherwise pending requests appear in the default Seerr channel.
 - Requesters get a DM when their content is **approved, declined or available**.
 - With `APPROVAL_DM_ONLY` (default on), approval events are DM-only to keep
   channels quiet.
@@ -351,7 +353,7 @@ flash) and remembered per browser. Motion (entrance, scroll reveals, the falling
 Tetris background) honors `prefers-reduced-motion`.
 
 ### 🌍 Multi-language
-The dashboard and bot speak **English** and **German**. UI language is remembered
+The dashboard and bot speak **English**, **German**, **French**, **Spanish**, **Brazilian Portuguese** and **Swedish**. UI language is remembered
 per browser. The bot's reply language (`BOT_LANGUAGE`) is seeded once from
 whatever language the login/register screen was showing when the first admin
 account was created — change it independently any time in **Step 7 → Bot
@@ -437,7 +439,6 @@ important ones for you.
 |---|---|---|
 | `NOTIFY_ON_AVAILABLE` | `"true"` | Send a notification when media becomes available. |
 | `APPROVAL_DM_ONLY` | `"true"` | Send approval events only as a DM, not to a public channel. |
-| `PRIVATE_MESSAGE_MODE` | `"false"` | Deprecated / no-op — **all** command replies are now always private (ephemeral, only visible to the user who ran the command). |
 
 ### Seerr status poller
 | Setting | Default | Meaning |
@@ -516,6 +517,7 @@ important ones for you.
 ### Embed appearance
 | Setting | Default | Meaning |
 |---|---|---|
+| `EMBED_SHOW_IMAGES` | `"true"` | Show posters and backdrops in all Discord messages. |
 | `EMBED_SHOW_CONTENT_RATING` | `"true"` | Show age rating (FSK/MPAA). |
 | `CONTENT_RATING_COUNTRY` | `""` | Country code for the age rating (e.g. `US`, `DE`). |
 | `EMBED_SHOW_PROVIDERS` | `"true"` | Show streaming providers (Netflix, Disney+, …). |
@@ -535,7 +537,7 @@ empty by default, which means "use the global default".
 - **`NOTIF_TITLE_<EVENT>`** — override the embed title for one event. Events:
   `MEDIA_PENDING`, `MEDIA_APPROVED`, `MEDIA_AUTO_APPROVED`, `MEDIA_AVAILABLE`,
   `MEDIA_DECLINED`, `MEDIA_FAILED`, `ISSUE_CREATED`, `ISSUE_COMMENT`,
-  `ISSUE_RESOLVED`, `ISSUE_REOPENED`, `TEST`, `DAILY_RANDOM`, `DAILY_RECOMMENDATION`.
+  `ISSUE_RESOLVED`, `ISSUE_REOPENED`, `TEST`, `DAILY_RANDOM`, `DAILY_RECOMMENDATION`, `JELLYFIN_NEW`.
   Empty = use the `BOT_LANGUAGE` default title.
 - **`NOTIF_BUTTONS_<EVENT>`** — comma-separated list of buttons to show for one
   event, chosen from `seerr, watch, letterboxd, imdb`. Empty = use the global
@@ -554,15 +556,15 @@ empty by default, which means "use the global default".
 ### Localization & formatting
 | Setting | Default | Meaning |
 |---|---|---|
-| `LANGUAGE` | `"en"` | Dashboard language (`en` / `de`). Per-browser choice overrides this. |
-| `BOT_LANGUAGE` | `"en"` | Language for Discord messages/embeds. |
+| `LANGUAGE` | `"en"` | Dashboard language (`en`, `de`, `fr`, `es`, `pt_br`, `sv`). Per-browser choice overrides this. |
+| `BOT_LANGUAGE` | `"en"` | Language for Discord messages/embeds, for all users. Same values as `LANGUAGE`. |
 | `DATE_FORMAT` | `"auto"` | Date format; `auto` picks a sensible regional default. |
-| `TIME_FORMAT` | `"auto"` | Time format; `auto` = 24 h for de, 12 h (AM/PM) for en. |
+| `TIME_FORMAT` | `"auto"` | Time format; `auto` = 12 h (AM/PM) for en, 24 h for all other languages. |
 
 ### Widget
 | Setting | Default | Meaning |
 |---|---|---|
-| `WIDGET_API_KEY` | `""` | Protect the status widget with a key. Empty = public. |
+| `WIDGET_API_KEY` | `""` | Key for the status widget. Empty = the widget is disabled. |
 | `WIDGET_ALLOWED_ORIGINS` | `""` | Space-separated list of origins allowed to embed the widget in an iframe. |
 | `WIDGET_ANONYMIZE_STATS` | `"false"` | Show "User 1", "User 2" instead of real names in widget stats. |
 

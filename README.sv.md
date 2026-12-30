@@ -55,7 +55,7 @@
 | 🚦 Kvot per användare | Valfri rullande 7-dagarsgräns för förfrågningar per användare, med undantagsroller och obegränsade användare |
 | 🔔 Smarta notiser | Rika Discord-embeds för alla Seerr-händelser (väntande, godkänd, tillgänglig, nekad, misslyckad, ärenden) |
 | 📺 Kanalroutning | Notiser routas automatiskt till rätt kanal baserat på Radarr/Sonarr root-folder |
-| 🔕 Privata händelser | Nya och nekade förfrågningar skickas direkt till den som frågade som DM — inte till den publika kanalen |
+| 🔕 Privata händelser | Nya förfrågningar går till adminkanalen och som DM till den som frågade, nekade endast som DM — aldrig till en bibliotekskanal |
 | ✉️ Privata DM | Användare får en DM när deras begärda innehåll godkänns, nekas eller blir tillgängligt |
 | 🔘 Knapp-toggles | Välj vilka knappar (Visa i Seerr, Titta nu, Letterboxd, IMDb) som visas på notis-embeds |
 | 👤 Användarkoppling | Länka Discord-konton till Seerr-konton så att förfrågningar visas från rätt användare |
@@ -246,7 +246,7 @@ Använd knappen **Test Buttons** för att skicka en förhandsvisningsnotis till 
 |---|---|---|
 | `WEBHOOK_PORT` | Webbserverport | `8282` |
 | `LOG_LEVEL` | `error` / `warn` / `info` / `verbose` / `debug` | `info` |
-| `TRUST_PROXY` | Sätt till `false` för att inaktivera trust proxy (t.ex. utan reverse proxy) | `true` |
+| `TRUST_PROXY` | Antal reverse proxies framför Questorr. Sätt till `false` utan reverse proxy | `1` |
 
 Alla andra inställningar hanteras via webbdashboardet och sparas i `config/config.json`.
 
@@ -266,7 +266,7 @@ Questorr innehåller följande säkerhetshärdning:
 | Konfigurerbar trust proxy | `TRUST_PROXY=false` inaktiverar proxy-tillit för direkta driftsättningar |
 | Katalogbehörigheter | Konfigurationskataloger skapas med `0o755` istället för `0o777` |
 | Granskningslogg | Åtkomst till webhook-hemlighet och widget-API-nyckel loggas |
-| Beroendeuppdateringar | Alla npm-beroenden uppdaterade, 0 kända sårbarheter |
+| Beroendeuppdateringar | Säkerhetsvarningar för npm-beroenden granskas och åtgärdas med uppdateringar |
 
 ---
 
@@ -326,9 +326,9 @@ Har du en idé? [Skapa en funktionsförfrågan](https://github.com/Jellyforge-De
 ![Rekommendationer](docs/GIFs/Miscellaneous_Recommendation-BotSetup.gif)
 
 > Dagligt slumpval och daglig rekommendation postas automatiskt enligt
-> ett schema du ställer in i steg 7 — den ena visar en slumpmässig titel
-> från ditt befintliga Jellyfin-bibliotek, den andra ett nytt
-> TMDB-förslag.
+> ett schema du ställer in i steg 7. Dagligt slumpval föreslår en titel
+> från TMDB, daglig rekommendation väljer en från ditt befintliga
+> Jellyfin-bibliotek.
 
 </details>
 
@@ -443,6 +443,11 @@ Har du en idé? [Skapa en funktionsförfrågan](https://github.com/Jellyforge-De
 docker pull jellyforge/questorr:latest
 docker compose up -d
 ```
+
+> **Uppdaterar du från v2.4.5 eller äldre?** Questorr startar inte längre skanningar
+> av Jellyfin-biblioteket, och din bots avatar ersätts en gång. Om du använder egna
+> kanaler för avsnitt eller säsonger, välj dem igen i steg 4 och spara. Mer
+> information finns i [ändringsloggen](docs/CHANGELOG.md).
 
 ---
 

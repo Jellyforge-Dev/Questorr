@@ -122,7 +122,8 @@ Anfragen des Aufrufers.
 ### 🔔 `/subscribe …`
 Persönliche Abonnements verwalten. Vier Unterbefehle:
 - **`/subscribe series <titel>`** — bekomme eine **DM, wenn eine neue Staffel** der
-  Serie auf Jellyfin erscheint. `title` mit Autovervollständigung.
+  Serie auf Jellyfin erscheint, sobald sie eine Folge hat. Die DM zeigt das Poster und
+  die Buttons der DM für verfügbare Titel. `title` mit Autovervollständigung.
 - **`/subscribe remove <titel>`** — Serie deabonnieren. `title` vervollständigt nur
   **deine eigenen** Abos.
 - **`/subscribe weekly`** — schaltet eine **persönliche wöchentliche
@@ -239,8 +240,10 @@ Manche Ereignisse (z. B. *Medium verfügbar*) enthalten den Root Folder nicht im
 Payload; Questorr fragt dann Seerr und Radarr/Sonarr, bevor es zurückfällt.
 
 ### 🔕 Private Ereignisse & DMs
-- **Ausstehende Genehmigung** und **Ablehnung** gehen **nur als DM** an den
-  Anfragenden — nie in einen öffentlichen Channel.
+- **Ausstehende Genehmigungen** gehen in den **Admin-Channel** und als DM an den
+  Anfragenden. **Ablehnungen** gehen **nur als DM** an den Anfragenden. Lege einen
+  privaten Admin-Channel fest, sonst erscheinen ausstehende Anfragen im
+  Standard-Seerr-Channel.
 - Anfragende bekommen eine DM, wenn ihr Inhalt **genehmigt, abgelehnt oder
   verfügbar** wird.
 - Mit `APPROVAL_DM_ONLY` (Standard an) sind Genehmigungen DM-only, um Channels ruhig zu halten.
@@ -363,7 +366,7 @@ angewendet (kein Flackern) und pro Browser gemerkt. Animationen (Entrance,
 Scroll-Reveals, fallende Tetris-Blöcke) respektieren `prefers-reduced-motion`.
 
 ### 🌍 Mehrsprachigkeit
-Dashboard und Bot sprechen **Englisch** und **Deutsch**. Die UI-Sprache wird pro
+Dashboard und Bot sprechen **Englisch**, **Deutsch**, **Französisch**, **Spanisch**, **brasilianisches Portugiesisch** und **Schwedisch**. Die UI-Sprache wird pro
 Browser gemerkt. Die Bot-Antwortsprache (`BOT_LANGUAGE`) wird einmalig aus der
 Sprache übernommen, die beim Anlegen des ersten Admin-Kontos auf dem
 Login/Registrierungs-Bildschirm eingestellt war — danach jederzeit unabhängig
@@ -449,7 +452,6 @@ der Dashboard-Assistent setzt die wichtigen für dich.
 |---|---|---|
 | `NOTIFY_ON_AVAILABLE` | `"true"` | Benachrichtigen, wenn ein Medium verfügbar wird. |
 | `APPROVAL_DM_ONLY` | `"true"` | Genehmigungs-Ereignisse nur als DM, nicht in öffentlichen Channel. |
-| `PRIVATE_MESSAGE_MODE` | `"false"` | Veraltet / ohne Funktion — **alle** Command-Antworten sind jetzt immer privat (ephemeral, nur für den ausführenden Nutzer sichtbar). |
 
 ### Seerr-Status-Poller
 | Einstellung | Standard | Bedeutung |
@@ -528,6 +530,7 @@ der Dashboard-Assistent setzt die wichtigen für dich.
 ### Embed-Darstellung
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
+| `EMBED_SHOW_IMAGES` | `"true"` | Poster und Hintergrundbilder in allen Discord-Nachrichten zeigen. |
 | `EMBED_SHOW_CONTENT_RATING` | `"true"` | Altersfreigabe (FSK/MPAA) zeigen. |
 | `CONTENT_RATING_COUNTRY` | `""` | Ländercode für die Altersfreigabe (z. B. `US`, `DE`). |
 | `EMBED_SHOW_PROVIDERS` | `"true"` | Streaming-Anbieter zeigen (Netflix, Disney+, …). |
@@ -548,7 +551,7 @@ ist standardmäßig leer, was „globalen Standard verwenden" bedeutet.
   Ereignisse: `MEDIA_PENDING`, `MEDIA_APPROVED`, `MEDIA_AUTO_APPROVED`,
   `MEDIA_AVAILABLE`, `MEDIA_DECLINED`, `MEDIA_FAILED`, `ISSUE_CREATED`,
   `ISSUE_COMMENT`, `ISSUE_RESOLVED`, `ISSUE_REOPENED`, `TEST`, `DAILY_RANDOM`,
-  `DAILY_RECOMMENDATION`. Leer = Standardtitel der `BOT_LANGUAGE`.
+  `DAILY_RECOMMENDATION`, `JELLYFIN_NEW`. Leer = Standardtitel der `BOT_LANGUAGE`.
 - **`NOTIF_BUTTONS_<EREIGNIS>`** — kommagetrennte Liste der Buttons für ein
   Ereignis, gewählt aus `seerr, watch, letterboxd, imdb`. Leer = globale
   `EMBED_SHOW_BUTTON_*`-Schalter verwenden. Es gibt auch `_DM`-Varianten
@@ -566,15 +569,15 @@ ist standardmäßig leer, was „globalen Standard verwenden" bedeutet.
 ### Lokalisierung & Formatierung
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
-| `LANGUAGE` | `"en"` | Dashboard-Sprache (`en` / `de`). Pro-Browser-Wahl überschreibt dies. |
-| `BOT_LANGUAGE` | `"en"` | Sprache für Discord-Nachrichten/Embeds. |
+| `LANGUAGE` | `"en"` | Dashboard-Sprache (`en`, `de`, `fr`, `es`, `pt_br`, `sv`). Pro-Browser-Wahl überschreibt dies. |
+| `BOT_LANGUAGE` | `"en"` | Sprache für Discord-Nachrichten/Embeds, für alle Benutzer. Gleiche Werte wie `LANGUAGE`. |
 | `DATE_FORMAT` | `"auto"` | Datumsformat; `auto` wählt einen sinnvollen regionalen Standard. |
-| `TIME_FORMAT` | `"auto"` | Zeitformat; `auto` = 24 h für de, 12 h (AM/PM) für en. |
+| `TIME_FORMAT` | `"auto"` | Zeitformat; `auto` = 12 h (AM/PM) für en, 24 h für alle anderen Sprachen. |
 
 ### Widget
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
-| `WIDGET_API_KEY` | `""` | Status-Widget mit Key schützen. Leer = öffentlich. |
+| `WIDGET_API_KEY` | `""` | Key für das Status-Widget. Leer = Widget ist deaktiviert. |
 | `WIDGET_ALLOWED_ORIGINS` | `""` | Leerzeichen-getrennte Liste erlaubter Origins zum Einbetten per iframe. |
 | `WIDGET_ANONYMIZE_STATS` | `"false"` | „User 1", „User 2" statt echter Namen in Widget-Statistiken zeigen. |
 

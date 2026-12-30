@@ -34,15 +34,14 @@
 - Newer Seerr versions can store several Discord IDs per user. Questorr uses the `requestedBy_settings_discordIds` field if it contains exactly one ID. With several IDs, map the user in the dashboard (step 5). Existing mappings always come first.
 
 #### 🐛 Fixes
-- Removed the automatic Jellyfin library scans and the `JELLYFIN_AUTO_REFRESH` setting. An existing value is ignored and deleted from `config.json`. Questorr now only reads from Jellyfin, including *Poll now*.
 - "Now available" messages could link to the wrong title and land in the wrong channel. If Jellyfin did not have the title yet, a similar title from the same year was accepted. Questorr now matches by TMDB id. Without one, the IMDb/TVDB id or the exact title, year and type must match, and there may be only one such item.
-- If Jellyfin scans a title later than Seerr reports it, Questorr now keeps looking for 6 hours instead of about 2 minutes. It then adds the *Watch Now* button or moves the message to the right channel, without posting it twice.
+- If Jellyfin scans a title later than Seerr reports it, Questorr now keeps looking for 6 hours instead of about 90 seconds. It then adds the *Watch Now* button or moves the message to the right channel, without posting it twice.
 - `/subscribe series` almost never sent a DM, because the series was not found in Jellyfin. Existing subscriptions are kept and first brought up to date without a DM. After that, every new season is reported once, as soon as it has an episode.
 - Stopping and starting the bot during the first poll could leave a second poll timer running that could not be stopped. Polls and manual checks no longer overlap.
 - Stopping the bot now also stops the health alerts and the daily and weekly posts.
 - If Jellyfin was unreachable during the very first start, existing content could be announced as new afterwards. Questorr now waits until Jellyfin responds.
 - Items found shortly before a restart or a Jellyfin outage are no longer lost.
-- The separate channels for episodes and seasons were neither saved by the dashboard nor used by the poller (#15).
+- The separate channels for episodes and seasons were neither saved by the dashboard nor used by the poller (#15). They apply to seasons and episodes found in Jellyfin; "Now available" messages for Seerr requests still go to the library or series channel.
 - The *Episodes*/*Seasons* checkboxes in the library list had no effect on save. They now stay in sync with the notification type checkboxes and no longer add a bogus `"on"` library.
 - Saved library channels could appear empty after a page reload and be overwritten by the next change.
 - Single Jellyfin items could not be loaded with an API key. Movies and series that were still waiting for metadata were therefore dropped without a notification, and seasons/episodes had no artwork.
@@ -57,6 +56,12 @@
 - Log messages with an additional error text were hard to read or incomplete.
 - The title suggestions while typing could stay empty and log "Unknown interaction" (10062) or "already been acknowledged" (40060) when TMDB was slow. Questorr now answers within 2 seconds, if necessary without details such as the number of seasons, and never twice. Fast typing also causes far fewer TMDB requests.
 - The DM about several new seasons used the singular ("Season 15, 16 … is"). Corrected in all languages.
+- Exported configurations always contained the version 2.4.4. They now contain the real one.
+
+#### 🗑️ Removed
+- The `JELLYFIN_AUTO_REFRESH` setting, together with the automatic library scans. An existing value is ignored and deleted from `config.json`. *Poll now* no longer starts a scan either. It only looks at what Jellyfin already knows.
+- The image files `logo-transparent.png` and `logo-text.png`. If you use one of them as an icon in another dashboard, switch to `/assets/icon.png`.
+- The outdated Unraid template `questorr.xml`, which still pointed to the image of the former project.
 
 #### 🔒 Security
 - Updated `body-parser` to 1.20.9 (GHSA-27r3-jxmh-p828). A single crafted request to the Questorr port could crash the bot, without a login or webhook secret.
@@ -70,10 +75,23 @@
 - Clearer log messages when the poller starts, stops or fails. The debug log shows API calls, items found and duration of every poll.
 - The shortest poll interval is now 30 seconds.
 - The Docker image now contains its real version and Git commit as labels.
+- Genres and person searches from TMDB are cached, and identical requests to TMDB and Seerr at the same time are sent only once.
 
 #### ℹ️ Known limitations
 - Messages that Discord does not accept are not stored for later. Webhooks that arrive while the bot is stopped are lost as well, because Seerr does not send them again.
 - The 6-hour search for titles that Jellyfin scans later ends when Questorr is restarted.
+- DMs that were already sent are not updated later. If Jellyfin did not have the title yet, the DM stays without the *Watch Now* button. Only the channel message is corrected.
+- If TMDB takes longer than 2 seconds, the title suggestions can stay empty until you type another character.
+- Slash command descriptions and a few dashboard labels (e.g. the *Episodes*/*Seasons* rows in the library list) are only available in English.
+- Some npm dependencies still have open security advisories. They are planned for the next version.
+- The image still uses Node.js 20, which no longer receives security updates since the end of April 2026. An update is planned for the next version.
+- With `LOG_LEVEL=debug`, the log contains the full Seerr webhooks, including user names and possibly email addresses. Do not share these logs without checking them.
+
+#### 📚 Docs
+- All 6 READMEs: explanations below every setup GIF, including how root folder and library mapping work together, and a note that Questorr only reads from Jellyfin.
+- The app source moved to `src/`, the changelog and the GIFs to `docs/`. Docker users do not have to change anything.
+
+All 649 tests pass.
 
 ---
 
@@ -383,15 +401,14 @@ The browser now warns before navigating away from the dashboard when there are u
 - Neuere Seerr-Versionen können mehrere Discord-IDs pro Benutzer speichern. Questorr verwendet das Feld `requestedBy_settings_discordIds`, wenn es genau eine ID enthält. Bei mehreren IDs ordne den Benutzer im Dashboard zu (Schritt 5). Bestehende Zuordnungen haben immer Vorrang.
 
 #### 🐛 Fixes
-- Automatische Jellyfin-Bibliotheksscans und die Einstellung `JELLYFIN_AUTO_REFRESH` entfernt. Ein vorhandener Wert wird ignoriert und aus der `config.json` gelöscht. Questorr liest jetzt nur noch aus Jellyfin, auch bei *Jetzt prüfen*.
 - „Jetzt verfügbar“-Meldungen konnten auf den falschen Titel verlinken und im falschen Channel landen. Kannte Jellyfin den Titel noch nicht, wurde ein ähnlicher Titel aus demselben Jahr akzeptiert. Questorr ordnet jetzt nach TMDB-ID zu. Fehlt sie, müssen die IMDb-/TVDB-ID oder Titel, Jahr und Medientyp exakt passen, und es darf nur einen solchen Eintrag geben.
-- Erfasst Jellyfin einen Titel später, als Seerr ihn meldet, sucht Questorr jetzt 6 Stunden statt rund 2 Minuten weiter. Danach ergänzt es den Button *Jetzt ansehen* oder verschiebt die Nachricht in den richtigen Channel, ohne sie doppelt zu posten.
+- Erfasst Jellyfin einen Titel später, als Seerr ihn meldet, sucht Questorr jetzt 6 Stunden statt rund 90 Sekunden weiter. Danach ergänzt es den Button *Jetzt ansehen* oder verschiebt die Nachricht in den richtigen Channel, ohne sie doppelt zu posten.
 - `/subscribe series` verschickte fast nie eine DM, weil die Serie in Jellyfin nicht gefunden wurde. Bestehende Abos bleiben erhalten und werden zuerst ohne DM auf den aktuellen Stand gebracht. Danach wird jede neue Staffel genau einmal gemeldet, sobald sie eine Folge hat.
 - Stoppen und Starten des Bots während der ersten Abfrage konnte einen zweiten Timer hinterlassen, der sich nicht mehr stoppen ließ. Abfragen und manuelle Prüfungen überschneiden sich nicht mehr.
 - Beim Stoppen des Bots enden jetzt auch die Health-Alarme sowie die täglichen und wöchentlichen Posts.
 - War Jellyfin beim allerersten Start nicht erreichbar, konnten vorhandene Inhalte danach als neu gemeldet werden. Questorr wartet jetzt, bis Jellyfin antwortet.
 - Inhalte, die kurz vor einem Neustart oder einem Jellyfin-Ausfall gefunden wurden, gehen nicht mehr verloren.
-- Die eigenen Channels für Episoden und Staffeln wurden weder vom Dashboard gespeichert noch vom Poller verwendet (#15).
+- Die eigenen Channels für Episoden und Staffeln wurden weder vom Dashboard gespeichert noch vom Poller verwendet (#15). Sie gelten für Staffeln und Episoden, die in Jellyfin gefunden werden. „Jetzt verfügbar“-Meldungen zu Seerr-Anfragen gehen weiterhin in den Bibliotheks- oder Serien-Channel.
 - Die Checkboxen *Episodes*/*Seasons* in der Bibliotheksliste hatten beim Speichern keine Wirkung. Sie sind jetzt mit den Benachrichtigungstypen synchron und legen keine falsche Bibliothek `"on"` mehr an.
 - Gespeicherte Bibliotheks-Channels konnten nach dem Neuladen leer erscheinen und bei der nächsten Änderung überschrieben werden.
 - Einzelne Jellyfin-Einträge ließen sich mit einem API-Key nicht laden. Filme und Serien, die noch auf Metadaten warteten, wurden deshalb ohne Meldung verworfen, und Staffeln/Episoden hatten keine Bilder.
@@ -406,6 +423,12 @@ The browser now warns before navigating away from the dashboard when there are u
 - Logmeldungen mit zusätzlichem Fehlertext waren schwer lesbar oder unvollständig.
 - Die Titelvorschläge beim Tippen konnten leer bleiben und „Unknown interaction“ (10062) oder „already been acknowledged“ (40060) ins Log schreiben, wenn TMDB langsam war. Questorr antwortet jetzt innerhalb von 2 Sekunden, notfalls ohne Details wie die Staffelzahl, und nie doppelt. Schnelles Tippen löst außerdem deutlich weniger TMDB-Anfragen aus.
 - Die DM über mehrere neue Staffeln stand in der Einzahl („Staffel 15, 16 … ist“). In allen Sprachen korrigiert.
+- Exportierte Konfigurationen enthielten immer die Version 2.4.4. Jetzt steht dort die echte.
+
+#### 🗑️ Entfernt
+- Die Einstellung `JELLYFIN_AUTO_REFRESH` samt den automatischen Bibliotheksscans. Ein vorhandener Wert wird ignoriert und aus der `config.json` gelöscht. Auch *Jetzt prüfen* startet keinen Scan mehr, sondern fragt nur ab, was Jellyfin bereits kennt.
+- Die Bilddateien `logo-transparent.png` und `logo-text.png`. Wer eine davon als Icon in einem anderen Dashboard nutzt, stellt auf `/assets/icon.png` um.
+- Die veraltete Unraid-Vorlage `questorr.xml`, die noch auf das Image des früheren Projekts zeigte.
 
 #### 🔒 Sicherheit
 - `body-parser` auf 1.20.9 aktualisiert (GHSA-27r3-jxmh-p828). Eine einzelne präparierte Anfrage an den Questorr-Port konnte den Bot abstürzen lassen, ohne Login oder Webhook-Secret.
@@ -419,10 +442,23 @@ The browser now warns before navigating away from the dashboard when there are u
 - Klarere Logmeldungen bei Start, Stopp und Fehlern des Pollers. Im Debug-Log stehen API-Aufrufe, gefundene Inhalte und Dauer jeder Abfrage.
 - Das kürzeste Abfrageintervall beträgt jetzt 30 Sekunden.
 - Das Docker-Image enthält jetzt seine echte Version und den Git-Commit als Labels.
+- Genres und Personensuchen von TMDB werden zwischengespeichert, und gleichzeitige identische Anfragen an TMDB und Seerr werden nur einmal gesendet.
 
 #### ℹ️ Bekannte Einschränkungen
 - Nachrichten, die Discord nicht annimmt, werden nicht für später gespeichert. Auch Webhooks, die bei gestopptem Bot eintreffen, gehen verloren, weil Seerr sie nicht erneut sendet.
 - Die 6-stündige Suche nach Titeln, die Jellyfin später erfasst, endet bei einem Neustart von Questorr.
+- Bereits versendete DMs werden nicht nachträglich aktualisiert. Kannte Jellyfin den Titel noch nicht, bleibt die DM ohne den Button *Jetzt ansehen*. Nur die Nachricht im Channel wird korrigiert.
+- Braucht TMDB länger als 2 Sekunden, können die Titelvorschläge leer bleiben, bis man ein weiteres Zeichen tippt.
+- Die Beschreibungen der Slash-Commands und einzelne Dashboard-Texte (z. B. die Zeilen *Episodes*/*Seasons* in der Bibliotheksliste) gibt es nur auf Englisch.
+- Für einige npm-Abhängigkeiten gibt es noch offene Sicherheitsmeldungen. Sie sind für die nächste Version vorgesehen.
+- Das Image verwendet noch Node.js 20, das seit Ende April 2026 keine Sicherheitsupdates mehr erhält. Ein Update ist für die nächste Version vorgesehen.
+- Mit `LOG_LEVEL=debug` enthält das Log die vollständigen Seerr-Webhooks, einschließlich Benutzernamen und möglicherweise E-Mail-Adressen. Gib solche Logs nicht ungeprüft weiter.
+
+#### 📚 Doku
+- Alle 6 READMEs: Erklärungen unter jedem Setup-GIF, unter anderem zum Zusammenspiel von Root-Folder- und Bibliotheks-Zuordnung, sowie der Hinweis, dass Questorr nur aus Jellyfin liest.
+- Der Quellcode liegt jetzt in `src/`, Changelog und GIFs in `docs/`. Docker-Nutzer müssen nichts ändern.
+
+Alle 649 Tests grün.
 
 ---
 

@@ -55,7 +55,7 @@
 | 🚦 Cuota por usuario | Límite móvil opcional de solicitudes cada 7 días por usuario, con roles de excepción y usuarios ilimitados |
 | 🔔 Notificaciones inteligentes | Embeds enriquecidos de Discord para todos los eventos de Seerr (pendiente, aprobada, disponible, rechazada, fallida, incidencias) |
 | 📺 Enrutamiento de canales | Las notificaciones se enrutan automáticamente al canal correcto según la carpeta raíz de Radarr/Sonarr |
-| 🔕 Eventos privados | Las notificaciones de nueva solicitud y de rechazo se envían directamente al solicitante por DM — no al canal público |
+| 🔕 Eventos privados | Las solicitudes nuevas van al canal de administración y por DM al solicitante; los rechazos, solo por DM — nunca a un canal de biblioteca |
 | ✉️ DMs privados | Los usuarios reciben un DM cuando su contenido solicitado se aprueba, se rechaza o queda disponible |
 | 🔘 Botones configurables | Elige qué botones (Ver en Seerr, ¡Ver ahora!, Letterboxd, IMDb) aparecen en los embeds de notificación |
 | 👤 Vinculación de usuarios | Vincula cuentas de Discord con cuentas de Seerr para que las solicitudes aparezcan del usuario correcto |
@@ -247,7 +247,7 @@ Usa el botón **Probar botones** para enviar una notificación de vista previa a
 |---|---|---|
 | `WEBHOOK_PORT` | Puerto del servidor web | `8282` |
 | `LOG_LEVEL` | `error` / `warn` / `info` / `verbose` / `debug` | `info` |
-| `TRUST_PROXY` | Establece en `false` para desactivar trust proxy (p. ej. sin proxy inverso) | `true` |
+| `TRUST_PROXY` | Número de proxies inversos delante de Questorr. Establece `false` si no usas ninguno | `1` |
 
 El resto de ajustes se gestionan a través del panel web y se guardan en `config/config.json`.
 
@@ -267,7 +267,7 @@ Questorr incluye el siguiente endurecimiento de seguridad:
 | Trust proxy configurable | `TRUST_PROXY=false` desactiva el trust proxy para despliegues directos |
 | Permisos de directorios | Los directorios de configuración se crean con `0o755` en lugar de `0o777` |
 | Registro de auditoría | Se registran los accesos al secreto del webhook y a la clave de API del widget |
-| Actualizaciones de dependencias | Todas las dependencias de npm actualizadas, 0 vulnerabilidades conocidas |
+| Actualizaciones de dependencias | Los avisos de seguridad de las dependencias de npm se revisan y se corrigen con actualizaciones |
 
 ---
 
@@ -329,9 +329,9 @@ Las solicitudes de funciones aprobadas se siguen en el tablero público del proy
 ![Recomendaciones](docs/GIFs/Miscellaneous_Recommendation-BotSetup.gif)
 
 > Daily Random Pick y Daily Recommendation publican automáticamente según
-> un horario que configuras en el paso 7 — uno muestra un título
-> aleatorio de tu biblioteca de Jellyfin existente, el otro una nueva
-> sugerencia de TMDB.
+> un horario que configuras en el paso 7. Daily Random Pick sugiere un
+> título de TMDB y Daily Recommendation elige uno de tu biblioteca de
+> Jellyfin existente.
 
 </details>
 
@@ -450,6 +450,11 @@ Las solicitudes de funciones aprobadas se siguen en el tablero público del proy
 docker pull jellyforge/questorr:latest
 docker compose up -d
 ```
+
+> **¿Actualizas desde la v2.4.5 o anterior?** Questorr ya no inicia escaneos de la
+> biblioteca de Jellyfin y el avatar de tu bot se reemplaza una vez. Si usas canales
+> separados para episodios o temporadas, vuelve a seleccionarlos en el paso 4 y
+> guarda. Más detalles en el [changelog](docs/CHANGELOG.md).
 
 ---
 
