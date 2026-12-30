@@ -5,6 +5,9 @@ npm-debug.log
 .env
 config.json
 config/
+questorr-data/
+demo-data/
+lib/config.json
 README.md
 CHANGELOG.md
 CONTRIBUTING.md
