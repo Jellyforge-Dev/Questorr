@@ -9,7 +9,7 @@ const STORE = path.join(TMP_DIR, "subscription-store.json");
 let jf;
 vi.mock("axios", () => ({ default: { get: (...args) => jf.axios.get(...args), post: (...args) => jf.axios.post(...args) } }));
 vi.mock("../utils/configFile.js", () => ({ CONFIG_PATH: path.join(TMP_DIR, "config.json") }));
-vi.mock("../utils/botStrings.js", () => ({ t: (k, v) => (v ? `${v.title}: ${v.season}` : k) }));
+vi.mock("../utils/botStrings.js", () => ({ t: (k, v) => (v ? `${v.title}: ${v.season ?? v.seasons}` : k) }));
 vi.mock("../utils/logger.js", () => ({ default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock("../bot/botState.js", () => ({ botState: { discordClient: null } }));
 
@@ -24,7 +24,7 @@ const HOUR = 60 * 60_000;
 let dms;
 let sendDm;
 let messages;
-const client = { users: { fetch: async (id) => ({ send: (message) => { messages.push(message); return sendDm(id, message.content); } }) } };
+const client = { users: { fetch: async (id) => ({ send: (message) => { messages.push(message); return sendDm(id, message.content ?? message.embeds[0].data.description); } }) } };
 const check = () => { vi.advanceTimersByTime(HOUR); return checkNewSeasons(client); };
 const stored = () => JSON.parse(fs.readFileSync(STORE, "utf-8")).series;
 /** Subscriptions as written by v2.4.5 and older. */
@@ -123,7 +123,7 @@ describe("new seasons", () => {
     jf.addSeason("show", 4);
     await check();
     await check();
-    expect(dms).toEqual(["u1 Show: 4, 5"]);
+    expect(dms).toEqual(["u1 Show: 4 and 5"]);
   });
 
   it("are reported only when the first episode is there", async () => {
@@ -203,7 +203,8 @@ describe("buttons", () => {
     expect(found.btn_watch_now).toMatch(/^http:\/\/jf.*id=show-s4(&|$)/);
     expect(found.btn_view_seerr).toBe("http://seerr:5055/tv/1");
     expect(found.btn_imdb).toBe("https://www.imdb.com/title/tt0182576/");
-    expect(messages[0]).toMatchObject({ content: "Show: 4", enforceNonce: true });
+    expect(messages[0].enforceNonce).toBe(true);
+    expect(messages[0].embeds[0].data.description).toBe("Show: 4");
   });
 
   it("link the series when several seasons are new", async () => {

@@ -88,3 +88,10 @@ export function formatDateTime(input) {
   if (!time) return date;
   return `${date} ${time}`;
 }
+
+/** "15", "15 and 16" or "14, 15 and 16" in the language of the bot. */
+export function formatList(items) {
+  // British English writes no comma before "and".
+  const locale = { ...DATE_LOCALES, en: "en-GB" }[(process.env.BOT_LANGUAGE || "en").toLowerCase()] || "en-GB";
+  return new Intl.ListFormat(locale, { type: "conjunction" }).format(items.map(String));
+}
