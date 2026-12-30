@@ -20,7 +20,10 @@
 import { readFileSync, writeFileSync, existsSync, renameSync } from "fs";
 import path from "path";
 import { t, tNotif } from "./src/utils/botStrings.js";
-import { shouldPost, markPosted, markApprovalDmSent } from "./src/utils/notificationDispatcher.js";
+import { markPosted, markApprovalDmSent } from "./src/utils/notificationDispatcher.js";
+import { recordNotification } from "./src/utils/notificationAudit.js";
+import { deliverOnce, exclusive, isDelivered } from "./src/utils/deliverOnce.js";
+import { getRequestIdentity } from "./src/utils/requestIdentity.js";
 // Round 12: clean up pendingRequests entries after MEDIA_AVAILABLE so the map
 // (which doubles as the poller's "via Questorr" dedup source) doesn't grow
 // unbounded over time.
@@ -182,11 +185,12 @@ export function getEventLabel(eventType) {
 const tmdbCache = new Map();
 const TMDB_CACHE_TTL = 6 * 60 * 60 * 1000;
 
-// Webhook deduplication — Seerr occasionally fires retries or duplicate webhooks
-// for the same event within milliseconds (observed: two MEDIA_AVAILABLE for the
-// same TMDB ID in the same second). Without dedup, the bot posts the embed twice.
-const recentWebhookEvents = new Map(); // key = `${eventType}|${mediaType}|${tmdbId}` → expiresAt
+// Seerr occasionally sends the same event twice within milliseconds. Availability
+// is remembered for 48 hours, all other events only for this long, because they
+// may happen again (e.g. approved, declined and approved).
 const WEBHOOK_DEDUP_WINDOW_MS = 30_000;
+// Availability without a request id and season: another one may follow soon.
+const UNCLEAR_EVENT_TTL_MS = 30 * 60 * 1000;
 
 // Events for which we fetch rootFolder from the Seerr API when the webhook payload
 // doesn't carry it. MEDIA_PENDING is excluded — it goes to the admin channel via a
@@ -198,18 +202,25 @@ const ROOTFOLDER_RELEVANT_EVENTS = new Set([
   "MEDIA_FAILED",
 ]);
 
-function isDuplicateWebhookEvent(eventType, mediaType, tmdbId) {
-  if (!eventType || !tmdbId) return false; // payload without identity → never dedup (e.g. TEST_NOTIFICATION)
-  const now = Date.now();
-  // Lazy cleanup of expired entries
-  for (const [k, exp] of recentWebhookEvents) {
-    if (exp < now) recentWebhookEvents.delete(k);
-  }
-  const key = `${eventType}|${mediaType || "?"}|${tmdbId}`;
-  const expiresAt = recentWebhookEvents.get(key);
-  if (expiresAt && expiresAt > now) return true;
-  recentWebhookEvents.set(key, now + WEBHOOK_DEDUP_WINDOW_MS);
-  return false;
+/**
+ * Dedup keys of a webhook: one for the channel message and one for the DM, so
+ * that each can fail and be tried again on its own. Seerr sometimes sends the same
+ * event twice in a row; different event types, requests and recipients are never
+ * treated as the same.
+ */
+function getDeliveryKeys({ eventType, mediaType, tmdbId, request, extra, discordId }) {
+  const { id, exact } = getRequestIdentity(request, extra, mediaType);
+  const event = `${eventType}|${mediaType || "?"}|${tmdbId}|${id}`;
+  if (!eventType || !tmdbId) return { event, channel: null, dm: null }; // e.g. TEST_NOTIFICATION
+
+  const isAvailable = eventType === "MEDIA_AVAILABLE";
+  const ttlMs = !isAvailable ? WEBHOOK_DEDUP_WINDOW_MS : exact ? undefined : UNCLEAR_EVENT_TTL_MS;
+  return {
+    event,
+    // A movie is announced once, by the webhook or by the Jellyfin poller.
+    channel: isAvailable && mediaType === "movie" ? { type: "movie", id: tmdbId } : { type: "channel", id: event, ttlMs },
+    dm: discordId ? { type: "dm", id: `${event}|${discordId}`, ttlMs } : null,
+  };
 }
 
 // ─── Channel Resolution ───────────────────────────────────────────────────────
@@ -680,28 +691,31 @@ async function processEvent(data, eventType, cfg, client) {
     return; // issue events never reach channel routing
   }
 
-  // Drop identical webhooks fired within the dedup window. Seerr sometimes sends
-  // the same MEDIA_* event twice in quick succession (observed in production logs
-  // — see "Nürnberg (2025)" double-post). The key includes eventType so legitimate
-  // event progression (PENDING → APPROVED → AVAILABLE) is not affected.
-  if (isDuplicateWebhookEvent(eventType, mediaType, tmdbId)) {
-    logger.info(
-      `[SEERR WEBHOOK] 🔁 Duplicate ${eventType} for "${subject}" (TMDB ${tmdbId}) within ${WEBHOOK_DEDUP_WINDOW_MS / 1000}s – skipping`
-    );
-    return;
-  }
+  const discordId = wantsRequesterDm(eventType) ? await findDiscordIdForSeerrUser(data) : null;
+  const keys = getDeliveryKeys({ eventType, mediaType, tmdbId, request, extra, discordId });
+  // The same event may arrive twice at the same time.
+  await exclusive(`event|${keys.event}`, () => processNotification(data, eventType, cfg, client, keys, discordId));
+}
 
-  // Cross-source dedup for MEDIA_AVAILABLE via the central dispatcher. If the
-  // Jellyfin poller already posted "Now Available!" for this TMDB ID, skip the
-  // webhook to avoid the double-post (the skip is recorded in the audit trail).
-  if (eventType === "MEDIA_AVAILABLE" && tmdbId && mediaType) {
-    const { post } = shouldPost({ eventType, tmdbId, mediaType, source: "seerr-webhook", title: subject });
-    if (!post) {
-      logger.info(
-        `[SEERR WEBHOOK] Skipping duplicate MEDIA_AVAILABLE for "${subject}" (TMDB ${tmdbId}) — already notified (likely by Jellyfin poller)`
-      );
-      return;
+/** Send the channel message and the DM of an event, as far as they are still missing. */
+async function processNotification(data, eventType, cfg, client, keys, discordId) {
+  const { subject, message, image, media, request, issue, comment, extra = [] } = data;
+  const mediaType = media?.media_type || null;
+  const tmdbId = media?.tmdbId || null;
+  let rootFolder = request?.rootFolder || null;
+
+  const dmOnly = eventType === "MEDIA_DECLINED" ||
+    ((eventType === "MEDIA_APPROVED" || eventType === "MEDIA_AUTO_APPROVED") && process.env.APPROVAL_DM_ONLY !== "false");
+  const channelDone = dmOnly || isDelivered(keys.channel);
+  if (channelDone && (!discordId || isDelivered(keys.dm))) {
+    if (!dmOnly || discordId) {
+      logger.info(`[SEERR WEBHOOK] 🔁 Duplicate ${eventType} for "${subject}" (TMDB ${tmdbId}) – already delivered, skipping`);
     }
+    if (eventType === "MEDIA_AVAILABLE") {
+      recordNotification({ eventType, tmdbId, mediaType, source: "seerr-webhook", title: subject, status: "skipped", reason: "already-notified" });
+      clearPendingRequest(tmdbId, mediaType);
+    }
+    return;
   }
 
   // Webhook payloads never carry request.rootFolder (Seerr's notification template
@@ -757,12 +771,7 @@ async function processEvent(data, eventType, cfg, client) {
   const retryDelay = parseInt(process.env.JELLYFIN_RETRY_DELAY_SECONDS || "30", 10);
   const usedFallback = channelId === fallback;
 
-  if (!channelId) {
-    logger.error(`[SEERR WEBHOOK] ❌ No Discord channel configured for ${eventType} – set SEERR_CHANNEL_ID`);
-    return;
-  }
-
-  logger.info(`[SEERR WEBHOOK] Target channel: ${channelId} | Jellyfin item: ${jellyfinItemId || "not found"}`);
+  logger.info(`[SEERR WEBHOOK] Target channel: ${channelId || "none"} | Jellyfin item: ${jellyfinItemId || "not found"}`);
 
   // Build embed and buttons
   const requesterAvatarUrl = eventType === "MEDIA_PENDING"
@@ -772,105 +781,20 @@ async function processEvent(data, eventType, cfg, client) {
   const tmdbCollectionId = tmdbDetails?.belongs_to_collection?.id || null;
   const buttons = buildButtons(eventType, mediaType, tmdbId, imdbId, jellyfinItemId, "CHANNEL", tmdbCollectionId);
 
-  // MEDIA_PENDING: send to admin channel with approve/decline buttons, THEN DM requester
-  // MEDIA_DECLINED: DM only
+  // The channel message and the DM do not depend on each other: if one of them
+  // fails, the other one is still sent.
+  let sentMessage = null;
   if (eventType === "MEDIA_PENDING") {
-    const adminChannelId = resolveAdminChannel();
-    if (adminChannelId) {
-      try {
-        const adminChannel = await client.channels.fetch(adminChannelId);
-        const adminOptions = { embeds: [embed] };
-        // Build admin action row with approve/decline + link buttons
-        const adminButtons = [];
-        const requestId = request?.request_id || null;
-        if (requestId) {
-          adminButtons.push(
-            new ButtonBuilder()
-              .setCustomId(`seerr_approve|${requestId}`)
-              .setLabel(t("btn_approve"))
-              .setStyle(ButtonStyle.Success),
-            new ButtonBuilder()
-              .setCustomId(`seerr_decline|${requestId}`)
-              .setLabel(t("btn_decline"))
-              .setStyle(ButtonStyle.Danger)
-          );
-        }
-        if (buttons) {
-          // Pull every component from buildButtons (link buttons + Collection button if any).
-          // No filter by style: buildButtons does not emit approve/decline, so duplication
-          // is not a concern. Anything it returns belongs on the admin row.
-          const rows = Array.isArray(buttons) ? buttons : [buttons];
-          for (const row of rows) adminButtons.push(...row.components);
-        }
-        if (adminButtons.length > 0) {
-          const adminRows = chunkButtonsIntoRows(adminButtons);
-          adminOptions.components = Array.isArray(adminRows) ? adminRows : [adminRows];
-        }
-        const adminMsg = await adminChannel.send(adminOptions);
-        // Persist message reference so the status poller can edit it later
-        if (requestId) {
-          recordAdminPendingMsg(requestId, adminChannelId, adminMsg.id);
-        }
-        logger.info(`[SEERR WEBHOOK] ✅ Sent MEDIA_PENDING with approve/decline to admin channel ${adminChannelId}`);
-      } catch (err) {
-        logger.error(`[SEERR WEBHOOK] ❌ Failed to send to admin channel: ${err.message}`);
-      }
-    }
-    await sendRequesterDm(data, eventType, cfg, client, embed, buttons, { tmdbId, imdbId, jellyfinItemId });
-    return;
-  }
-
-  if (eventType === "MEDIA_DECLINED") {
-    await sendRequesterDm(data, eventType, cfg, client, embed, buttons, { tmdbId, imdbId, jellyfinItemId });
-    return;
-  }
-
-  // MEDIA_APPROVED / MEDIA_AUTO_APPROVED — DM-only when flag is set (default true)
-  if (
-    (eventType === "MEDIA_APPROVED" || eventType === "MEDIA_AUTO_APPROVED") &&
-    process.env.APPROVAL_DM_ONLY !== "false"
-  ) {
-    await sendRequesterDm(data, eventType, cfg, client, embed, buttons, { tmdbId, imdbId, jellyfinItemId });
-    logger.info(`[SEERR WEBHOOK] ✉️ ${eventType} sent as DM-only (APPROVAL_DM_ONLY=true) for "${subject}"`);
-    return;
-  }
-
-  // Send to Discord channel
-  let channel;
-  try {
-    channel = await client.channels.fetch(channelId);
-  } catch (err) {
-    logger.error(`[SEERR WEBHOOK] ❌ Cannot fetch Discord channel ${channelId}: ${err.message}`);
-    return;
-  }
-
-  const messageOptions = { embeds: [embed] };
-  if (buttons) messageOptions.components = Array.isArray(buttons) ? buttons : [buttons];
-
-  const sentMessage = await channel.send(messageOptions);
-  logger.info(`[SEERR WEBHOOK] ✅ Sent ${eventType} notification for "${subject}" to channel ${channelId}`);
-
-  // Mark this TMDB ID as notified (so the poller skips the duplicate) and record
-  // the post in the audit trail via the central dispatcher.
-  if (eventType === "MEDIA_AVAILABLE" && tmdbId && mediaType) {
-    markPosted({ eventType, tmdbId, mediaType, source: "seerr-webhook", title: subject, channelId });
-
-    // Round 12: clean up the pendingRequests entry for this title — the
-    // notification has been delivered, so the poller no longer needs the
-    // "via Questorr" marker for it. Keeps the map bounded.
-    const dedupType = mediaType === "movie" ? "movie" : "tv";
-    const requestKey = `${tmdbId}-${dedupType}`;
-    if (pendingRequests.has(requestKey)) {
-      pendingRequests.delete(requestKey);
-      savePendingRequests();
-      logger.debug(`[SEERR WEBHOOK] Cleaned up pendingRequests entry for ${requestKey}`);
-    }
+    await sendPendingToAdmins({ client, keys, embed, buttons, requestId: request?.request_id || null });
+  } else if (!dmOnly) {
+    sentMessage = await sendToChannel({ client, keys, channelId, embed, buttons, eventType, mediaType, tmdbId, subject });
   }
 
   // Seerr often reports a title as available before Jellyfin has scanned the file.
   // Keep looking, to add the "Watch Now" button and to correct the channel. A
   // channel that came from the root folder is authoritative and stays.
   if (
+    sentMessage &&
     eventType === "MEDIA_AVAILABLE" &&
     !cfg.adminOnly &&
     retryDelay > 0 &&
@@ -881,7 +805,7 @@ async function processEvent(data, eventType, cfg, client) {
     scheduleJellyfinRetry({
       client, retryDelay, tmdbId, mediaType, subject,
       channelId, usedFallback,
-      messageId: sentMessage?.id,
+      messageId: sentMessage.id,
       canMove: !rootFolderChannel,
       hasWatchButton: !!jellyfinItemId,
       buildMessage: async (itemId) => {
@@ -892,8 +816,94 @@ async function processEvent(data, eventType, cfg, client) {
     });
   }
 
-  // DM requester for personal events
-  await sendRequesterDm(data, eventType, cfg, client, embed, buttons, { tmdbId, imdbId, jellyfinItemId });
+  if (!discordId) return;
+  const dm = await deliverOnce(keys.dm, (options) =>
+    sendRequesterDm(data, eventType, cfg, client, embed, buttons, { tmdbId, imdbId, jellyfinItemId, discordId, options })
+  );
+  if (dm.duplicate) logger.debug(`[SEERR WEBHOOK] DM for ${eventType} "${subject}" was already delivered`);
+}
+
+/** @returns {Promise<object|null>} the message, or null when none was sent now */
+async function sendToChannel({ client, keys, channelId, embed, buttons, eventType, mediaType, tmdbId, subject }) {
+  if (!channelId) {
+    logger.error(`[SEERR WEBHOOK] ❌ No Discord channel configured for ${eventType} – set SEERR_CHANNEL_ID`);
+    return null;
+  }
+  const isAvailable = eventType === "MEDIA_AVAILABLE" && tmdbId && mediaType;
+  let delivery;
+  try {
+    const channel = await client.channels.fetch(channelId);
+    const messageOptions = { embeds: [embed] };
+    if (buttons) messageOptions.components = [buttons].flat();
+    delivery = await deliverOnce(keys.channel, (options) => channel.send({ ...messageOptions, ...options }));
+  } catch (err) {
+    logger.error(`[SEERR WEBHOOK] ❌ Could not send ${eventType} for "${subject}" to channel ${channelId}: ${err.message}`);
+    return null;
+  }
+
+  if (delivery.sent) {
+    logger.info(`[SEERR WEBHOOK] ✅ Sent ${eventType} notification for "${subject}" to channel ${channelId}`);
+    // Tells the poller about the post and records it in the audit trail.
+    if (isAvailable) markPosted({ eventType, tmdbId, mediaType, source: "seerr-webhook", title: subject, channelId });
+  } else {
+    logger.info(`[SEERR WEBHOOK] ${eventType} for "${subject}" (TMDB ${tmdbId}) is already in the channel – not posted again`);
+    if (isAvailable) {
+      recordNotification({ eventType, tmdbId, mediaType, source: "seerr-webhook", title: subject, channelId, status: "skipped", reason: "already-notified" });
+    }
+  }
+  if (isAvailable) clearPendingRequest(tmdbId, mediaType);
+  return delivery.sent ? delivery.result : null;
+}
+
+// Once a title was announced, the poller no longer needs the "via Questorr" marker.
+function clearPendingRequest(tmdbId, mediaType) {
+  const requestKey = `${tmdbId}-${mediaType === "movie" ? "movie" : "tv"}`;
+  if (!pendingRequests.has(requestKey)) return;
+  pendingRequests.delete(requestKey);
+  savePendingRequests();
+  logger.debug(`[SEERR WEBHOOK] Cleaned up pendingRequests entry for ${requestKey}`);
+}
+
+/** Post a new request with approve/decline buttons in the admin channel. */
+async function sendPendingToAdmins({ client, keys, embed, buttons, requestId }) {
+  const adminChannelId = resolveAdminChannel();
+  if (!adminChannelId) return;
+  try {
+    const adminChannel = await client.channels.fetch(adminChannelId);
+    const adminOptions = { embeds: [embed] };
+    // Build admin action row with approve/decline + link buttons
+    const adminButtons = [];
+    if (requestId) {
+      adminButtons.push(
+        new ButtonBuilder()
+          .setCustomId(`seerr_approve|${requestId}`)
+          .setLabel(t("btn_approve"))
+          .setStyle(ButtonStyle.Success),
+        new ButtonBuilder()
+          .setCustomId(`seerr_decline|${requestId}`)
+          .setLabel(t("btn_decline"))
+          .setStyle(ButtonStyle.Danger)
+      );
+    }
+    if (buttons) {
+      // Pull every component from buildButtons (link buttons + Collection button if any).
+      // No filter by style: buildButtons does not emit approve/decline, so duplication
+      // is not a concern. Anything it returns belongs on the admin row.
+      const rows = Array.isArray(buttons) ? buttons : [buttons];
+      for (const row of rows) adminButtons.push(...row.components);
+    }
+    if (adminButtons.length > 0) {
+      const adminRows = chunkButtonsIntoRows(adminButtons);
+      adminOptions.components = Array.isArray(adminRows) ? adminRows : [adminRows];
+    }
+    const delivery = await deliverOnce(keys.channel, (options) => adminChannel.send({ ...adminOptions, ...options }));
+    if (!delivery.sent) return;
+    // Persist message reference so the status poller can edit it later
+    if (requestId) recordAdminPendingMsg(requestId, adminChannelId, delivery.result.id);
+    logger.info(`[SEERR WEBHOOK] ✅ Sent MEDIA_PENDING with approve/decline to admin channel ${adminChannelId}`);
+  } catch (err) {
+    logger.error(`[SEERR WEBHOOK] ❌ Failed to send to admin channel: ${err.message}`);
+  }
 }
 
 // ─── Jellyfin Item Lookup ─────────────────────────────────────────────────────
@@ -1191,6 +1201,17 @@ function chunkButtonsIntoRows(components) {
   return rows;
 }
 
+// NOTIFY_ON_AVAILABLE gates only the "now available" DM (dashboard checkbox).
+// Default on; set to "false" to suppress availability DMs while keeping the
+// channel post and all other DMs (pending/approved/declined) unaffected.
+function wantsRequesterDm(eventType) {
+  if (eventType === "MEDIA_AVAILABLE" && process.env.NOTIFY_ON_AVAILABLE === "false") {
+    logger.debug("[SEERR WEBHOOK] Skipping MEDIA_AVAILABLE DM — NOTIFY_ON_AVAILABLE is false");
+    return false;
+  }
+  return !!DM_EVENT_META[eventType];
+}
+
 // ─── DM Requester ────────────────────────────────────────────────────────────
 
 // Per-event metadata for DM rendering. `dmKey` selects the i18n keys
@@ -1216,21 +1237,13 @@ const DM_EVENT_META = {
  * @param {Object} ctx        Optional { tmdbId, imdbId, jellyfinItemId } to enable rich link buttons.
  */
 export async function sendRequesterDm(data, eventType, cfg, client, embed, _legacyButtons, ctx = {}) {
+  if (!wantsRequesterDm(eventType)) return false;
   const meta = DM_EVENT_META[eventType];
-  if (!meta) return;
 
-  // NOTIFY_ON_AVAILABLE gates only the "now available" DM (dashboard checkbox).
-  // Default on; set to "false" to suppress availability DMs while keeping the
-  // channel post and all other DMs (pending/approved/declined) unaffected.
-  if (eventType === "MEDIA_AVAILABLE" && process.env.NOTIFY_ON_AVAILABLE === "false") {
-    logger.debug("[SEERR WEBHOOK] Skipping MEDIA_AVAILABLE DM — NOTIFY_ON_AVAILABLE is false");
-    return;
-  }
-
-  const discordId = await findDiscordIdForSeerrUser(data);
+  const discordId = ctx.discordId ?? await findDiscordIdForSeerrUser(data);
   if (!discordId) {
     logger.debug(`[SEERR WEBHOOK] No Discord ID found for DM (event: ${eventType}, user: ${data.request?.requestedBy_username || "unknown"})`);
-    return;
+    return false;
   }
 
   try {
@@ -1280,7 +1293,7 @@ export async function sendRequesterDm(data, eventType, cfg, client, embed, _lega
     const dmOptions = { embeds: [dmEmbed] };
     if (dmButtons) dmOptions.components = Array.isArray(dmButtons) ? dmButtons : [dmButtons];
 
-    await user.send(dmOptions);
+    await user.send({ ...dmOptions, ...ctx.options });
     logger.info(`[SEERR WEBHOOK] ✉️ Sent DM to Discord user ${discordId} for ${eventType} – "${title}"`);
 
     // Cross-source dedup: mark approval/decline DMs so the status poller and
@@ -1302,8 +1315,10 @@ export async function sendRequesterDm(data, eventType, cfg, client, embed, _lega
       const ttlMs = realRequestId ? undefined : 30 * 60 * 1000;
       if (reqId) markApprovalDmSent({ eventType, requestId: reqId, source: "seerr-webhook", title, tmdbId, ttlMs });
     }
+    return true;
   } catch (err) {
     logger.warn(`[SEERR WEBHOOK] Could not send DM to ${discordId}: ${err.message}`);
+    return false;
   }
 }
 
@@ -1336,7 +1351,27 @@ export async function findDiscordIdForSeerrUser(data) {
     );
   }
 
-  // Second try: look up via USER_MAPPINGS by Seerr username or ID.
+  return findMappedDiscordId(data) ?? getListedDiscordId(data);
+}
+
+/**
+ * Newer Seerr versions send a list instead, rendered as "id1,id2". It is only used
+ * when it contains exactly one id: with several ids nobody knows which one is meant,
+ * and a mapping made in the dashboard always comes first.
+ */
+function getListedDiscordId(data) {
+  const ids = [data.request?.requestedBy_settings_discordIds ?? ""].flat()
+    .flatMap((value) => String(value).split(",")).map((id) => id.trim()).filter(Boolean);
+  const unique = [...new Set(ids)];
+  if (unique.length === 1 && isSnowflake(unique[0])) return unique[0];
+  if (unique.length > 1) {
+    logger.warn(`[SEERR WEBHOOK] The requester has ${unique.length} Discord IDs in Seerr. Map one of them in dashboard Step 5 to receive DMs.`);
+  }
+  return null;
+}
+
+function findMappedDiscordId(data) {
+  // Look up via USER_MAPPINGS by Seerr username or ID.
   // Match is case-insensitive and whitespace-trimmed because the Seerr webhook's
   // requestedBy_username and the stored display name often differ only in casing.
   try {
@@ -1345,7 +1380,7 @@ export async function findDiscordIdForSeerrUser(data) {
 
     if (!Array.isArray(mappings) || mappings.length === 0) {
       logger.warn(
-        "[SEERR WEBHOOK] DM skipped: no USER_MAPPINGS configured and the webhook payload carried no requestedBy_settings_discordId. " +
+        "[SEERR WEBHOOK] No mapped Discord user: no USER_MAPPINGS configured and the webhook payload carried no requestedBy_settings_discordId(s). " +
         "Map the requester in dashboard Step 5, or add {{requestedBy_settings_discordId}} to the Seerr webhook JSON."
       );
       return null;
@@ -1354,7 +1389,7 @@ export async function findDiscordIdForSeerrUser(data) {
     const seerrUsername = data.request?.requestedBy_username;
     if (!seerrUsername) {
       logger.warn(
-        "[SEERR WEBHOOK] DM skipped: the webhook payload has no requestedBy_username (and no requestedBy_settings_discordId). " +
+        "[SEERR WEBHOOK] No mapped Discord user: the webhook payload has no requestedBy_username (and no requestedBy_settings_discordId). " +
         "Update the Seerr webhook JSON template to include {{requestedBy_username}}."
       );
       return null;
@@ -1383,7 +1418,7 @@ export async function findDiscordIdForSeerrUser(data) {
       .filter(Boolean)
       .join(", ");
     logger.warn(
-      `[SEERR WEBHOOK] DM skipped: no USER_MAPPINGS entry matches Seerr requester "${seerrUsername}". ` +
+      `[SEERR WEBHOOK] No mapped Discord user: no USER_MAPPINGS entry matches Seerr requester "${seerrUsername}". ` +
       `Mapped Seerr users: [${known}]. The mapped name must equal the Seerr requestedBy_username (dashboard Step 5).`
     );
   } catch (e) {

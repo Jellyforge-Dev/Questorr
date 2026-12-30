@@ -4,9 +4,11 @@ const markPosted = vi.fn();
 const shouldPost = vi.fn(() => ({ post: true }));
 const checkMediaStatus = vi.fn();
 const axiosGet = vi.fn();
+const wasRecentlyNotified = vi.fn(() => false);
 const showSeerr = vi.fn(() => true);
 
 vi.mock("../utils/notificationDispatcher.js", () => ({ markPosted, shouldPost }));
+vi.mock("../utils/notifyDedup.js", () => ({ wasRecentlyNotified: (...key) => wasRecentlyNotified(...key), markNotified: vi.fn() }));
 vi.mock("../api/seerr.js", () => ({ checkMediaStatus }));
 vi.mock("axios", () => ({ default: { get: axiosGet } }));
 // buildButtons dynamically imports seerrWebhook for the button matrix — stub it
@@ -302,6 +304,66 @@ describe("jellyfinPoller season/episode artwork and Seerr link", () => {
   it("keeps the item's own TMDB id for dedup", async () => {
     await sent(season);
     expect(markPosted).toHaveBeenCalledWith(expect.objectContaining({ tmdbId: "999001", seasonNumber: 3 }));
+  });
+});
+
+describe("titles Seerr knows without a request", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const daysAgo = (days) => new Date(Date.now() - days * DAY).toISOString();
+  const known = (mediaInfo) => checkMediaStatus.mockResolvedValue({ exists: true, status: mediaInfo.status, data: { mediaInfo } });
+  let send;
+  const post = async (Type = "Movie") => {
+    await doNotify(makeClient(send), { Type, Name: "Dune", Id: "jf", ProviderIds: { Tmdb: "693134" } }, "key", "http://jf", {}, {}, {});
+    return send.mock.calls.length;
+  };
+
+  beforeEach(() => {
+    Object.assign(process.env, { SEERR_URL: "http://seerr", SEERR_API_KEY: "REPLACE_ME" });
+    send = vi.fn(async () => ({ id: "m" }));
+  });
+  afterEach(() => {
+    for (const key of ["SEERR_URL", "SEERR_API_KEY", "JELLYFIN_RECENT_ADDED_DAYS"]) delete process.env[key];
+  });
+
+  it.each(["Movie", "Series"])("announces a %s that was just added", async (type) => {
+    known({ status: 5, requests: [], mediaAddedAt: daysAgo(0) });
+    expect(await post(type)).toBe(1);
+    expect(checkMediaStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it("announces a movie that is only monitored in Radarr, no matter since when", async () => {
+    known({ status: 3, requests: [], mediaAddedAt: daysAgo(400) });
+    expect(await post()).toBe(1);
+  });
+
+  it("announces a movie without a known date", async () => {
+    known({ status: 5, requests: [], mediaAddedAt: null });
+    expect(await post()).toBe(1);
+  });
+
+  it("announces a movie whose only request was declined", async () => {
+    known({ status: 5, requests: [{ status: 3 }], mediaAddedAt: daysAgo(0) });
+    expect(await post()).toBe(1);
+  });
+
+  it.each([1, 2, 4, 5])("leaves a title with a request (status %i) to the webhook", async (status) => {
+    known({ status: 5, requests: [{ status: 3 }, { status }], mediaAddedAt: daysAgo(0) });
+    expect(await post()).toBe(0);
+  });
+
+  it("does not announce a replaced file of an old movie as new", async () => {
+    known({ status: 5, requests: [], mediaAddedAt: daysAgo(30) });
+    expect(await post()).toBe(0);
+    process.env.JELLYFIN_RECENT_ADDED_DAYS = "0"; // the filter for old content is off
+    expect(await post()).toBe(1);
+  });
+
+  it("does not post when the webhook has announced the movie in the meantime", async () => {
+    known({ status: 5, requests: [], mediaAddedAt: daysAgo(0) });
+    wasRecentlyNotified.mockReturnValueOnce(true);
+    expect(await post()).toBe(0);
+    expect(wasRecentlyNotified).toHaveBeenCalledWith("movie", "693134", undefined);
+    expect(markPosted).not.toHaveBeenCalled();
   });
 });
 

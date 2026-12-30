@@ -64,4 +64,42 @@ describe("findDiscordIdForSeerrUser", () => {
     const id = await findDiscordIdForSeerrUser({ request: { requestedBy_username: "Alex" } });
     expect(id).toBe(null);
   });
+
+  // Seerr versions with several Discord IDs per user render the list as "id1,id2".
+  describe("list of Discord IDs", () => {
+    const OTHER = "223456789012345678";
+    const find = (ids, username = "Nobody") => findDiscordIdForSeerrUser({ request: { requestedBy_settings_discordIds: ids, requestedBy_username: username } });
+
+    it.each([
+      ["one id", VALID],
+      ["an array", [VALID]],
+      ["the same id twice", `${VALID}, ${VALID}`],
+    ])("uses %s", async (_label, ids) => {
+      expect(await find(ids)).toBe(VALID);
+      process.env.USER_MAPPINGS = MAPPINGS; // has no entry for this user
+      expect(await find(ids)).toBe(VALID);
+    });
+
+    it.each([
+      ["several ids", `${VALID},${OTHER}`],
+      ["an id and something else", `${VALID},abc`],
+      ["an empty value", ""],
+      ["an empty list", []],
+      ["a placeholder", "{{requestedBy_settings_discordIds}}"],
+    ])("does not pick anyone from %s", async (_label, ids) => {
+      expect(await find(ids)).toBe(null);
+    });
+
+    it("prefers the mapping from the dashboard", async () => {
+      process.env.USER_MAPPINGS = MAPPINGS;
+      expect(await find(VALID, "Alex")).toBe("987654321098765432");
+      expect(await find(`${VALID},${OTHER}`, "Alex")).toBe("987654321098765432");
+    });
+
+    it("prefers the single id of older Seerr versions, as before", async () => {
+      process.env.USER_MAPPINGS = MAPPINGS;
+      const request = { requestedBy_settings_discordId: VALID, requestedBy_settings_discordIds: OTHER, requestedBy_username: "Alex" };
+      expect(await findDiscordIdForSeerrUser({ request })).toBe(VALID);
+    });
+  });
 });

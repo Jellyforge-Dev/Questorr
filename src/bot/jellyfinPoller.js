@@ -45,6 +45,7 @@ import { t, tNotif } from "../utils/botStrings.js";
 import { isValidUrl, buildSeerrUrl } from "../utils/url.js";
 import { setEmbedImage, setEmbedThumbnail } from "../utils/embedImages.js";
 import { shouldPost, markPosted } from "../utils/notificationDispatcher.js";
+import { deliverOnce } from "../utils/deliverOnce.js";
 import { checkMediaStatus } from "../api/seerr.js";
 // Round 12: pendingRequests is populated by the Questorr/Seerr request paths
 // (requestButton.js, randomRequestButton.js, commands/search.js). The poller
@@ -736,6 +737,34 @@ function isTrackedBySeerr(itemType) {
   return itemType === "Movie" || itemType === "Series";
 }
 
+const SEERR_DECLINED = 3;
+const SEERR_PARTIALLY_AVAILABLE = 4;
+const SEERR_AVAILABLE = 5;
+
+/**
+ * Why the poller leaves a movie or series to Seerr, or null to announce it.
+ * Seerr also lists titles nobody requested, e.g. after its own library scan or
+ * from Radarr/Sonarr. It sends no webhook for those.
+ */
+function getSeerrSkipReason(seerr) {
+  if (typeof seerr?.status !== "number" || seerr.status < 2) return null;
+  const media = seerr.data?.mediaInfo;
+  if (!Array.isArray(media?.requests)) {
+    return `tracked in Seerr (mediaInfo status ${seerr.status}); the Seerr webhook will deliver the notification`;
+  }
+  if (media.requests.some((request) => request.status !== SEERR_DECLINED)) {
+    return "requested in Seerr; the Seerr webhook will deliver the notification";
+  }
+  // A replaced file (e.g. a better quality) is a new item for Jellyfin, but
+  // Seerr still knows when the title was first added.
+  const inLibrary = seerr.status === SEERR_AVAILABLE || seerr.status === SEERR_PARTIALLY_AVAILABLE;
+  const cutoff = recentlyAddedCutoff();
+  if (inLibrary && cutoff !== null && Date.parse(media.mediaAddedAt) < cutoff) {
+    return `not new, in the library since ${media.mediaAddedAt} according to Seerr`;
+  }
+  return null;
+}
+
 // Distinguishes seasons and episodes that carry the TMDB id of their series.
 function getDedupNumber(item) {
   if (item.Type === "Season") return item.IndexNumber ?? undefined;
@@ -881,18 +910,19 @@ export async function doNotify(client, item, apiKey, baseUrl, libraryMap, librar
 
   const seasonNumber = getDedupNumber(item);
 
-  // TERTIARY dedup (#3): if the title is tracked in Seerr (it was requested
-  // there — by anyone, including directly in the Seerr UI), the poller must NOT
-  // post. The Seerr MEDIA_AVAILABLE webhook will deliver the proper
-  // "Now Available!" notification (correct title, overview, Seerr button + DM).
-  // This catches the common race where the poller spots the file before Seerr
-  // flags availability — the source of the "📺 New in Jellyfin" + "🎉 Now
-  // Available!" double-post. Fail-open: any lookup error falls through to post.
+  // TERTIARY dedup (#3): if the title was requested in Seerr (by anyone, including
+  // directly in the Seerr UI), the poller must NOT post. The Seerr MEDIA_AVAILABLE
+  // webhook will deliver the proper "Now Available!" notification (correct title,
+  // overview, Seerr button + DM). This catches the common race where the poller
+  // spots the file before Seerr flags availability — the source of the "📺 New in
+  // Jellyfin" + "🎉 Now Available!" double-post. Fail-open: any lookup error falls
+  // through to post.
   if (tmdbId && isTrackedBySeerr(itemType) && process.env.SEERR_URL && process.env.SEERR_API_KEY) {
     try {
       const seerr = await checkMediaStatus(tmdbId, tmdbType, [], process.env.SEERR_URL, process.env.SEERR_API_KEY);
-      if (seerr && typeof seerr.status === "number" && seerr.status >= 2) {
-        logger.info(`[Jellyfin Poller] Skipping "${item.Name}" — tracked in Seerr (mediaInfo status ${seerr.status}); the Seerr webhook will deliver the notification`);
+      const reason = getSeerrSkipReason(seerr);
+      if (reason) {
+        logger.info(`[Jellyfin Poller] Skipping "${item.Name}" — ${reason}`);
         return;
       }
     } catch (err) {
@@ -951,7 +981,14 @@ export async function doNotify(client, item, apiKey, baseUrl, libraryMap, librar
 
   const msgOptions = { embeds: [embed] };
   if (buttons) msgOptions.components = [buttons];
-  await channel.send(msgOptions);
+  const delivery = await deliverOnce(
+    tmdbId ? { type: tmdbType, id: tmdbId, number: seasonNumber } : null,
+    (options) => channel.send({ ...msgOptions, ...options })
+  );
+  if (!delivery.sent) {
+    logger.info(`[Jellyfin Poller] Skipping "${item.Name}" — the Seerr webhook has just announced it`);
+    return;
+  }
 
   logger.info(`[Jellyfin Poller] ✅ Sent notification for "${item.Name}" → channel ${channelId}`);
 

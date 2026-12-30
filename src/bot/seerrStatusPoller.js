@@ -204,6 +204,7 @@ export async function poll(seedOnly) {
           request: {
             request_id: reqId,
             requestedBy_settings_discordId: req.requestedBy?.settings?.discordId,
+            requestedBy_settings_discordIds: req.requestedBy?.settings?.discordIds,
             requestedBy_username:
               req.requestedBy?.username || req.requestedBy?.displayName,
             requestedBy_email: req.requestedBy?.email,
