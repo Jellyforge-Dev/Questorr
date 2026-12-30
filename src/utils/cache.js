@@ -117,6 +117,26 @@ class APICache {
     }
   }
 
+  // Get (without `value`) or set a TMDB entry
+  tmdbEntry(key, value) {
+    if (value !== undefined) {
+      this.tmdbCache.set(key, value);
+      return value;
+    }
+    const cached = this.tmdbCache.get(key);
+    if (cached) this.stats.tmdbHits++;
+    else this.stats.tmdbMisses++;
+    return cached || null;
+  }
+
+  tmdbGenres(mediaType, genres) {
+    return this.tmdbEntry(`genres:${getLang()}:${mediaType}`, genres);
+  }
+
+  tmdbPersonSearch(query, results) {
+    return this.tmdbEntry(`person:${getLang()}:${query.toLowerCase().trim()}`, results);
+  }
+
   // Seerr Request Status Cache
   seerrStatus(tmdbId, mediaType, status) {
     const key = `status:${mediaType}:${tmdbId}`;

@@ -9,6 +9,7 @@ import { describeError } from "../utils/describeError.js";
 import { TIMEOUTS, CACHE_TTL } from "../lib/constants.js";
 import { getSeerrApiUrl } from "../utils/seerrUrl.js";
 import { withRetry } from "../utils/axiosRetry.js";
+import { coalesce } from "../utils/coalesce.js";
 
 // Cache for tags, quality profiles, and servers
 let tagsCache = null;
@@ -383,32 +384,34 @@ export async function fetchTags(seerrUrl, apiKey) {
     return tagsCache;
   }
 
-  try {
-    const tags = await fetchFromServers(
-      seerrUrl,
-      apiKey,
-      true,
-      (server, details, type) => {
-        if (!details?.tags) return [];
-        return details.tags.map((tag) => ({
-          id: tag.id,
-          label: tag.label,
-          serverId: server.id,
-          serverName: server.name || `${type === "radarr" ? "Radarr" : "Sonarr"} ${server.id}`,
-          type,
-        }));
-      }
-    );
+  return coalesce("seerr-Tags", async () => {
+    try {
+      const tags = await fetchFromServers(
+        seerrUrl,
+        apiKey,
+        true,
+        (server, details, type) => {
+          if (!details?.tags) return [];
+          return details.tags.map((tag) => ({
+            id: tag.id,
+            label: tag.label,
+            serverId: server.id,
+            serverName: server.name || `${type === "radarr" ? "Radarr" : "Sonarr"} ${server.id}`,
+            type,
+          }));
+        }
+      );
 
-    tagsCache = tags;
-    tagsCacheTime = now;
+      tagsCache = tags;
+      tagsCacheTime = now;
 
-    logger.info(`✅ Fetched ${tags.length} tags from Seerr`);
-    return tags;
-  } catch (err) {
-    logger.warn("Failed to fetch tags:", err?.message);
-    return tagsCache || [];
-  }
+      logger.info(`✅ Fetched ${tags.length} tags from Seerr`);
+      return tags;
+    } catch (err) {
+      logger.warn("Failed to fetch tags:", err?.message);
+      return tagsCache || [];
+    }
+  });
 }
 
 /**
@@ -457,28 +460,30 @@ export async function fetchServers(seerrUrl, apiKey) {
     return serversCache;
   }
 
-  try {
-    const servers = await fetchFromServers(
-      seerrUrl,
-      apiKey,
-      false,
-      (server, _details, type) => ({
-        id: server.id,
-        name: server.name || `${type === "radarr" ? "Radarr" : "Sonarr"} ${server.id}`,
-        isDefault: server.isDefault || false,
-        type,
-      })
-    );
+  return coalesce("seerr-Servers", async () => {
+    try {
+      const servers = await fetchFromServers(
+        seerrUrl,
+        apiKey,
+        false,
+        (server, _details, type) => ({
+          id: server.id,
+          name: server.name || `${type === "radarr" ? "Radarr" : "Sonarr"} ${server.id}`,
+          isDefault: server.isDefault || false,
+          type,
+        })
+      );
 
-    serversCache = servers;
-    serversCacheTime = now;
+      serversCache = servers;
+      serversCacheTime = now;
 
-    logger.info(`✅ Fetched ${servers.length} servers from Seerr`);
-    return servers;
-  } catch (err) {
-    logger.warn("Failed to fetch servers:", err?.message);
-    return serversCache || [];
-  }
+      logger.info(`✅ Fetched ${servers.length} servers from Seerr`);
+      return servers;
+    } catch (err) {
+      logger.warn("Failed to fetch servers:", err?.message);
+      return serversCache || [];
+    }
+  });
 }
 
 /**
@@ -495,32 +500,34 @@ export async function fetchQualityProfiles(seerrUrl, apiKey) {
     return qualityProfilesCache;
   }
 
-  try {
-    const profiles = await fetchFromServers(
-      seerrUrl,
-      apiKey,
-      true,
-      (server, details, type) => {
-        if (!details?.profiles) return [];
-        return details.profiles.map((profile) => ({
-          id: profile.id,
-          name: profile.name,
-          serverId: server.id,
-          serverName: server.name || `${type === "radarr" ? "Radarr" : "Sonarr"} ${server.id}`,
-          type,
-        }));
-      }
-    );
+  return coalesce("seerr-QualityProfiles", async () => {
+    try {
+      const profiles = await fetchFromServers(
+        seerrUrl,
+        apiKey,
+        true,
+        (server, details, type) => {
+          if (!details?.profiles) return [];
+          return details.profiles.map((profile) => ({
+            id: profile.id,
+            name: profile.name,
+            serverId: server.id,
+            serverName: server.name || `${type === "radarr" ? "Radarr" : "Sonarr"} ${server.id}`,
+            type,
+          }));
+        }
+      );
 
-    qualityProfilesCache = profiles;
-    qualityProfilesCacheTime = now;
+      qualityProfilesCache = profiles;
+      qualityProfilesCacheTime = now;
 
-    logger.info(`✅ Fetched ${profiles.length} quality profiles from Seerr`);
-    return profiles;
-  } catch (err) {
-    logger.warn("Failed to fetch quality profiles:", err?.message);
-    return qualityProfilesCache || [];
-  }
+      logger.info(`✅ Fetched ${profiles.length} quality profiles from Seerr`);
+      return profiles;
+    } catch (err) {
+      logger.warn("Failed to fetch quality profiles:", err?.message);
+      return qualityProfilesCache || [];
+    }
+  });
 }
 
 /**

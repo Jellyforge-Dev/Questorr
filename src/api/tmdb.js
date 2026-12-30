@@ -8,6 +8,7 @@ import cache from "../utils/cache.js";
 import logger from "../utils/logger.js";
 import { TIMEOUTS } from "../lib/constants.js";
 import { withRetry } from "../utils/axiosRetry.js";
+import { coalesce } from "../utils/coalesce.js";
 
 /** Map BOT_LANGUAGE to TMDB locale code */
 export function getTmdbLanguage() {
@@ -31,21 +32,24 @@ export async function tmdbSearch(query, apiKey) {
 
   // Fetch from API
   const url = "https://api.themoviedb.org/3/search/multi";
-  try {
-    const res = await withRetry(
-      () => axios.get(url, {
-        params: { api_key: apiKey, query, include_adult: false, page: 1, language: getTmdbLanguage() },
-        timeout: TIMEOUTS.TMDB_API,
-      }),
-      { label: `TMDB search "${query}"` }
-    );
-    const results = res.data.results || [];
-    cache.tmdbSearch(query, results);
-    return results;
-  } catch (err) {
-    logger.error(`TMDB search failed for query "${query}": ${err.message}`);
-    throw err;
-  }
+  const language = getTmdbLanguage();
+  return coalesce(`tmdb-search|${language}|${query.toLowerCase().trim()}`, async () => {
+    try {
+      const res = await withRetry(
+        () => axios.get(url, {
+          params: { api_key: apiKey, query, include_adult: false, page: 1, language },
+          timeout: TIMEOUTS.TMDB_API,
+        }),
+        { label: `TMDB search "${query}"` }
+      );
+      const results = res.data.results || [];
+      cache.tmdbSearch(query, results);
+      return results;
+    } catch (err) {
+      logger.error(`TMDB search failed for query "${query}": ${err.message}`);
+      throw err;
+    }
+  });
 }
 
 /**
@@ -62,21 +66,24 @@ export async function tmdbGetTrending(apiKey) {
 
   // Fetch from API
   const url = "https://api.themoviedb.org/3/trending/all/week";
-  try {
-    const res = await withRetry(
-      () => axios.get(url, {
-        params: { api_key: apiKey, language: getTmdbLanguage() },
-        timeout: TIMEOUTS.TMDB_API,
-      }),
-      { label: "TMDB trending" }
-    );
-    const results = res.data.results || [];
-    cache.tmdbTrending(results);
-    return results;
-  } catch (err) {
-    logger.error(`TMDB trending fetch failed: ${err.message}`);
-    throw err;
-  }
+  const language = getTmdbLanguage();
+  return coalesce(`tmdb-trending|${language}`, async () => {
+    try {
+      const res = await withRetry(
+        () => axios.get(url, {
+          params: { api_key: apiKey, language },
+          timeout: TIMEOUTS.TMDB_API,
+        }),
+        { label: "TMDB trending" }
+      );
+      const results = res.data.results || [];
+      cache.tmdbTrending(results);
+      return results;
+    } catch (err) {
+      logger.error(`TMDB trending fetch failed: ${err.message}`);
+      throw err;
+    }
+  });
 }
 
 /**
@@ -98,27 +105,30 @@ export async function tmdbGetDetails(id, mediaType, apiKey) {
     mediaType === "movie"
       ? `https://api.themoviedb.org/3/movie/${id}`
       : `https://api.themoviedb.org/3/tv/${id}`;
-  try {
-    const res = await withRetry(
-      () => axios.get(url, {
-        params: {
-          api_key: apiKey,
-          language: getTmdbLanguage(),
-          append_to_response: mediaType === "movie"
-            ? "images,credits,external_ids,release_dates,watch/providers"
-            : "images,credits,external_ids,content_ratings,watch/providers",
-        },
-        timeout: TIMEOUTS.TMDB_API,
-      }),
-      { label: `TMDB details ${mediaType}/${id}` }
-    );
-    const details = res.data;
-    cache.tmdbDetails(id, mediaType, details);
-    return details;
-  } catch (err) {
-    logger.error(`TMDB details fetch failed for ${mediaType} ${id}: ${err.message}`);
-    throw err;
-  }
+  const language = getTmdbLanguage();
+  return coalesce(`tmdb-details|${language}|${mediaType}|${id}`, async () => {
+    try {
+      const res = await withRetry(
+        () => axios.get(url, {
+          params: {
+            api_key: apiKey,
+            language,
+            append_to_response: mediaType === "movie"
+              ? "images,credits,external_ids,release_dates,watch/providers"
+              : "images,credits,external_ids,content_ratings,watch/providers",
+          },
+          timeout: TIMEOUTS.TMDB_API,
+        }),
+        { label: `TMDB details ${mediaType}/${id}` }
+      );
+      const details = res.data;
+      cache.tmdbDetails(id, mediaType, details);
+      return details;
+    } catch (err) {
+      logger.error(`TMDB details fetch failed for ${mediaType} ${id}: ${err.message}`);
+      throw err;
+    }
+  });
 }
 
 /**
@@ -426,20 +436,26 @@ export async function tmdbGetUpcoming(apiKey, type = "all") {
  * @returns {Promise<Array>} Genre list [{id, name}]
  */
 export async function tmdbGetGenres(apiKey, mediaType = "movie") {
+  const cached = cache.tmdbGenres(mediaType);
+  if (cached) return cached;
+
   const url = `https://api.themoviedb.org/3/genre/${mediaType}/list`;
-  try {
-    const res = await withRetry(
-      () => axios.get(url, {
-        params: { api_key: apiKey, language: getTmdbLanguage() },
-        timeout: TIMEOUTS.TMDB_API,
-      }),
-      { label: `TMDB genres ${mediaType}` }
-    );
-    return res.data.genres || [];
-  } catch (err) {
-    logger.error(`TMDB genre list fetch failed: ${err.message}`);
-    return [];
-  }
+  const language = getTmdbLanguage();
+  return coalesce(`tmdb-genres|${language}|${mediaType}`, async () => {
+    try {
+      const res = await withRetry(
+        () => axios.get(url, {
+          params: { api_key: apiKey, language },
+          timeout: TIMEOUTS.TMDB_API,
+        }),
+        { label: `TMDB genres ${mediaType}` }
+      );
+      return cache.tmdbGenres(mediaType, res.data.genres || []);
+    } catch (err) {
+      logger.error(`TMDB genre list fetch failed: ${err.message}`);
+      return [];
+    }
+  });
 }
 
 /**
@@ -674,20 +690,26 @@ export async function tmdbResolveJellyfinItem(tmdbId, mediaType, apiKey, expecte
  * @returns {Promise<Array>} Person results
  */
 export async function tmdbSearchPerson(query, apiKey) {
+  const cached = cache.tmdbPersonSearch(query);
+  if (cached) return cached;
+
   const url = "https://api.themoviedb.org/3/search/person";
-  try {
-    const res = await withRetry(
-      () => axios.get(url, {
-        params: { api_key: apiKey, query, language: getTmdbLanguage(), page: 1 },
-        timeout: TIMEOUTS.TMDB_API,
-      }),
-      { label: `TMDB person search "${query}"` }
-    );
-    return res.data.results || [];
-  } catch (err) {
-    logger.error(`TMDB person search failed for "${query}": ${err.message}`);
-    return [];
-  }
+  const language = getTmdbLanguage();
+  return coalesce(`tmdb-person|${language}|${query.toLowerCase().trim()}`, async () => {
+    try {
+      const res = await withRetry(
+        () => axios.get(url, {
+          params: { api_key: apiKey, query, language, page: 1 },
+          timeout: TIMEOUTS.TMDB_API,
+        }),
+        { label: `TMDB person search "${query}"` }
+      );
+      return cache.tmdbPersonSearch(query, res.data.results || []);
+    } catch (err) {
+      logger.error(`TMDB person search failed for "${query}": ${err.message}`);
+      return [];
+    }
+  });
 }
 
 /**
