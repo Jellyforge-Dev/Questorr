@@ -6,7 +6,10 @@
 
 ### 🚨 v2.4.6
 
-> **Important fix, please update.** Since v2.4.0, Questorr started a full Jellyfin
+> **Update recommended for all users.** This version closes a security vulnerability in
+> `body-parser` that affects every installation, and stops endless Jellyfin library scans.
+>
+> **Jellyfin scans:** Since v2.4.0, Questorr started a full Jellyfin
 > library scan before every poll (every 2 minutes by default). Jellyfin cancels a
 > running scan when a new one is requested, so on larger libraries scans never
 > finished and could keep the CPU at 100 %.
@@ -35,12 +38,12 @@
 
 #### 🐛 Fixes
 - "Now available" messages could link to the wrong title and land in the wrong channel. If Jellyfin did not have the title yet, a similar title from the same year was accepted. Questorr now matches by TMDB id. Without one, the IMDb/TVDB id or the exact title, year and type must match, and there may be only one such item.
-- If Jellyfin scans a title later than Seerr reports it, Questorr now keeps looking for 6 hours instead of about 90 seconds. It then adds the *Watch Now* button or moves the message to the right channel, without posting it twice.
-- `/subscribe series` almost never sent a DM, because the series was not found in Jellyfin. Existing subscriptions are kept and first brought up to date without a DM. After that, every new season is reported once, as soon as it has an episode.
+- If Jellyfin scans a title later than Seerr reports it, Questorr now keeps looking for 6 hours instead of about 90 seconds. It then adds the *Watch Now* button or moves the message to the right channel.
+- `/subscribe series` almost never sent a DM, because the series was not found in Jellyfin. Existing subscriptions are kept and first brought up to date without a DM. After that, new seasons are reported as soon as they have an episode. Known seasons are saved to avoid repeated DMs.
 - Stopping and starting the bot during the first poll could leave a second poll timer running that could not be stopped. Polls and manual checks no longer overlap.
 - Stopping the bot now also stops the health alerts and the daily and weekly posts.
 - If Jellyfin was unreachable during the very first start, existing content could be announced as new afterwards. Questorr now waits until Jellyfin responds.
-- Items found shortly before a restart or a Jellyfin outage are no longer lost.
+- Items found shortly before a restart or a Jellyfin outage could be lost. They are now saved, and Questorr continues with them afterwards.
 - The separate channels for episodes and seasons were neither saved by the dashboard nor used by the poller (#15). They apply to seasons and episodes found in Jellyfin; "Now available" messages for Seerr requests still go to the library or series channel.
 - The *Episodes*/*Seasons* checkboxes in the library list had no effect on save. They now stay in sync with the notification type checkboxes and no longer add a bogus `"on"` library.
 - Saved library channels could appear empty after a page reload and be overwritten by the next change.
@@ -48,13 +51,13 @@
 - Season and episode notifications were sent before Jellyfin had identified the files. They now wait for metadata (up to about 30 minutes), like movies and series.
 - Episodes that Jellyfin only lists as *missing*, and seasons without any available episode, are no longer announced.
 - The requester's avatar was missing on requests made directly in Seerr. The avatar of the mapped Discord user is now used.
-- A second request for the same series was ignored for 48 hours after the first "Now available" message, including the DM. Every request now gets its own message and DM. A movie is still announced only once per channel, but every requester gets a DM.
+- A second request for the same series was ignored for 48 hours after the first "Now available" message, including the DM. Every request is now handled separately, with its own message and DM. A movie is still announced only once per channel, but every requester gets a DM.
 - Two requests for the same title within 30 seconds were treated as one.
-- If a message could not be sent to the channel, the requester did not get a DM either. Both are now independent. If Seerr sends the webhook again, only the missing part is sent.
+- If a message could not be sent to the channel, the requester did not get a DM either. Both are now independent. If Seerr sends the webhook again, Questorr only tries to send what is missing.
 - Movies and series that Seerr knows but nobody requested (e.g. added in Radarr/Sonarr) were never announced. Better versions of old movies are still not announced as new.
 - Seasons and episodes were looked up in Seerr with the wrong id. This caused "Error checking media status" warnings and delays, and could suppress messages.
 - Log messages with an additional error text were hard to read or incomplete.
-- The title suggestions while typing could stay empty and log "Unknown interaction" (10062) or "already been acknowledged" (40060) when TMDB was slow. Questorr now answers within 2 seconds, if necessary without details such as the number of seasons, and never twice. Fast typing also causes far fewer TMDB requests.
+- The title suggestions while typing could stay empty and log "Unknown interaction" (10062) or "already been acknowledged" (40060) when TMDB was slow. Questorr now answers within 2 seconds, if necessary without details such as the number of seasons, and avoids duplicate answers. Fast typing also causes far fewer TMDB requests.
 - The DM about several new seasons used the singular ("Season 15, 16 … is"). Corrected in all languages.
 - Exported configurations always contained the version 2.4.4. They now contain the real one.
 
@@ -64,11 +67,11 @@
 - The outdated Unraid template `questorr.xml`, which still pointed to the image of the former project.
 
 #### 🔒 Security
-- Updated `body-parser` to 1.20.9 (GHSA-27r3-jxmh-p828). A single crafted request to the Questorr port could crash the bot, without a login or webhook secret.
-- API keys, tokens, passwords and `Authorization` headers are now removed from log messages much more thoroughly, including URLs, error details and stack traces (see above). Please still check logs before you share them.
+- Updated `body-parser` to 1.20.9. This fixes GHSA-27r3-jxmh-p828, a vulnerability that allowed a single crafted request to the Questorr port to crash the bot, without a login or webhook secret.
+- API keys, tokens, passwords and `Authorization` headers are now masked in log messages much more thoroughly, including URLs, error details and stack traces (see above). Not every secret can be recognized, so please check logs before you share them.
 
 #### ⚡ Improvements
-- A poll without changes now needs one request instead of up to five. Older pages are only read when something changed, and at least once an hour.
+- A poll without changes usually needs one API call instead of up to five. Older pages are only read when something changed, and at least once an hour.
 - The library list is cached for 15 minutes, waiting items are loaded together, and seasons without episodes are no longer checked on every poll.
 - Titles are looked up in a small index that is loaded once and then only updated with changes, instead of one search per title. This also speeds up `/collection`, `/cast`, `/discover` and similar commands.
 - On errors such as HTTP 503/429, the poller waits longer after each attempt and respects `Retry-After`.
@@ -371,7 +374,11 @@ The browser now warns before navigating away from the dashboard when there are u
 
 ### 🚨 v2.4.6
 
-> **Wichtiger Bugfix, bitte aktualisieren.** Seit v2.4.0 startete Questorr vor jeder
+> **Update für alle Nutzer empfohlen.** Diese Version schließt eine Sicherheitslücke in
+> `body-parser`, die jede Installation betrifft, und beendet endlose
+> Jellyfin-Bibliotheksscans.
+>
+> **Jellyfin-Scans:** Seit v2.4.0 startete Questorr vor jeder
 > Abfrage einen kompletten Jellyfin-Bibliotheksscan (standardmäßig alle 2 Minuten).
 > Jellyfin bricht einen laufenden Scan ab, sobald ein neuer angefordert wird. Bei
 > größeren Bibliotheken wurden Scans deshalb nie fertig und konnten die CPU
@@ -402,12 +409,12 @@ The browser now warns before navigating away from the dashboard when there are u
 
 #### 🐛 Fixes
 - „Jetzt verfügbar“-Meldungen konnten auf den falschen Titel verlinken und im falschen Channel landen. Kannte Jellyfin den Titel noch nicht, wurde ein ähnlicher Titel aus demselben Jahr akzeptiert. Questorr ordnet jetzt nach TMDB-ID zu. Fehlt sie, müssen die IMDb-/TVDB-ID oder Titel, Jahr und Medientyp exakt passen, und es darf nur einen solchen Eintrag geben.
-- Erfasst Jellyfin einen Titel später, als Seerr ihn meldet, sucht Questorr jetzt 6 Stunden statt rund 90 Sekunden weiter. Danach ergänzt es den Button *Jetzt ansehen* oder verschiebt die Nachricht in den richtigen Channel, ohne sie doppelt zu posten.
-- `/subscribe series` verschickte fast nie eine DM, weil die Serie in Jellyfin nicht gefunden wurde. Bestehende Abos bleiben erhalten und werden zuerst ohne DM auf den aktuellen Stand gebracht. Danach wird jede neue Staffel genau einmal gemeldet, sobald sie eine Folge hat.
+- Erfasst Jellyfin einen Titel später, als Seerr ihn meldet, sucht Questorr jetzt 6 Stunden statt rund 90 Sekunden weiter. Danach ergänzt es den Button *Jetzt ansehen* oder verschiebt die Nachricht in den richtigen Channel.
+- `/subscribe series` verschickte fast nie eine DM, weil die Serie in Jellyfin nicht gefunden wurde. Bestehende Abos bleiben erhalten und werden zuerst ohne DM auf den aktuellen Stand gebracht. Danach werden neue Staffeln gemeldet, sobald sie eine Folge haben. Bekannte Staffeln werden gespeichert, um wiederholte DMs zu vermeiden.
 - Stoppen und Starten des Bots während der ersten Abfrage konnte einen zweiten Timer hinterlassen, der sich nicht mehr stoppen ließ. Abfragen und manuelle Prüfungen überschneiden sich nicht mehr.
 - Beim Stoppen des Bots enden jetzt auch die Health-Alarme sowie die täglichen und wöchentlichen Posts.
 - War Jellyfin beim allerersten Start nicht erreichbar, konnten vorhandene Inhalte danach als neu gemeldet werden. Questorr wartet jetzt, bis Jellyfin antwortet.
-- Inhalte, die kurz vor einem Neustart oder einem Jellyfin-Ausfall gefunden wurden, gehen nicht mehr verloren.
+- Inhalte, die kurz vor einem Neustart oder einem Jellyfin-Ausfall gefunden wurden, konnten verloren gehen. Sie werden jetzt gespeichert, und Questorr macht danach mit ihnen weiter.
 - Die eigenen Channels für Episoden und Staffeln wurden weder vom Dashboard gespeichert noch vom Poller verwendet (#15). Sie gelten für Staffeln und Episoden, die in Jellyfin gefunden werden. „Jetzt verfügbar“-Meldungen zu Seerr-Anfragen gehen weiterhin in den Bibliotheks- oder Serien-Channel.
 - Die Checkboxen *Episodes*/*Seasons* in der Bibliotheksliste hatten beim Speichern keine Wirkung. Sie sind jetzt mit den Benachrichtigungstypen synchron und legen keine falsche Bibliothek `"on"` mehr an.
 - Gespeicherte Bibliotheks-Channels konnten nach dem Neuladen leer erscheinen und bei der nächsten Änderung überschrieben werden.
@@ -415,13 +422,13 @@ The browser now warns before navigating away from the dashboard when there are u
 - Staffel- und Episoden-Meldungen kamen, bevor Jellyfin die Dateien erkannt hatte. Sie warten jetzt wie Filme und Serien auf Metadaten (bis zu etwa 30 Minuten).
 - Episoden, die Jellyfin nur als *fehlend* führt, und Staffeln ohne verfügbare Episode werden nicht mehr gemeldet.
 - Bei direkt in Seerr gestellten Anfragen fehlte das Bild des Anfragers. Jetzt wird der Avatar des zugeordneten Discord-Nutzers verwendet.
-- Eine zweite Anfrage für dieselbe Serie wurde nach der ersten „Jetzt verfügbar“-Meldung 48 Stunden lang ignoriert, einschließlich der DM. Jede Anfrage erhält jetzt ihre eigene Meldung und DM. Ein Film wird weiterhin nur einmal pro Channel gemeldet, aber alle Anfragenden erhalten eine DM.
+- Eine zweite Anfrage für dieselbe Serie wurde nach der ersten „Jetzt verfügbar“-Meldung 48 Stunden lang ignoriert, einschließlich der DM. Jede Anfrage wird jetzt getrennt behandelt, mit eigener Meldung und DM. Ein Film wird weiterhin nur einmal pro Channel gemeldet, aber alle Anfragenden erhalten eine DM.
 - Zwei Anfragen für denselben Titel innerhalb von 30 Sekunden wurden als eine behandelt.
-- Konnte eine Nachricht nicht in den Channel gesendet werden, fiel auch die DM weg. Beides ist jetzt unabhängig. Sendet Seerr den Webhook erneut, wird nur der fehlende Teil verschickt.
+- Konnte eine Nachricht nicht in den Channel gesendet werden, fiel auch die DM weg. Beides ist jetzt unabhängig. Sendet Seerr den Webhook erneut, versucht Questorr nur, den fehlenden Teil zu senden.
 - Filme und Serien, die Seerr kennt, aber niemand angefragt hat (z. B. in Radarr/Sonarr hinzugefügt), wurden nie gemeldet. Bessere Versionen alter Filme werden weiterhin nicht als neu gemeldet.
 - Staffeln und Episoden wurden in Seerr mit der falschen ID abgefragt. Das verursachte „Error checking media status“-Warnungen und Verzögerungen und konnte Meldungen unterdrücken.
 - Logmeldungen mit zusätzlichem Fehlertext waren schwer lesbar oder unvollständig.
-- Die Titelvorschläge beim Tippen konnten leer bleiben und „Unknown interaction“ (10062) oder „already been acknowledged“ (40060) ins Log schreiben, wenn TMDB langsam war. Questorr antwortet jetzt innerhalb von 2 Sekunden, notfalls ohne Details wie die Staffelzahl, und nie doppelt. Schnelles Tippen löst außerdem deutlich weniger TMDB-Anfragen aus.
+- Die Titelvorschläge beim Tippen konnten leer bleiben und „Unknown interaction“ (10062) oder „already been acknowledged“ (40060) ins Log schreiben, wenn TMDB langsam war. Questorr antwortet jetzt innerhalb von 2 Sekunden, notfalls ohne Details wie die Staffelzahl, und vermeidet doppelte Antworten. Schnelles Tippen löst außerdem deutlich weniger TMDB-Anfragen aus.
 - Die DM über mehrere neue Staffeln stand in der Einzahl („Staffel 15, 16 … ist“). In allen Sprachen korrigiert.
 - Exportierte Konfigurationen enthielten immer die Version 2.4.4. Jetzt steht dort die echte.
 
@@ -431,11 +438,11 @@ The browser now warns before navigating away from the dashboard when there are u
 - Die veraltete Unraid-Vorlage `questorr.xml`, die noch auf das Image des früheren Projekts zeigte.
 
 #### 🔒 Sicherheit
-- `body-parser` auf 1.20.9 aktualisiert (GHSA-27r3-jxmh-p828). Eine einzelne präparierte Anfrage an den Questorr-Port konnte den Bot abstürzen lassen, ohne Login oder Webhook-Secret.
-- API-Keys, Tokens, Passwörter und `Authorization`-Header werden jetzt deutlich gründlicher aus Logmeldungen entfernt, auch aus URLs, Fehlerdetails und Stacktraces (siehe oben). Prüfe Logs trotzdem, bevor du sie weitergibst.
+- `body-parser` auf 1.20.9 aktualisiert. Das behebt GHSA-27r3-jxmh-p828, eine Schwachstelle, durch die eine einzelne präparierte Anfrage an den Questorr-Port den Bot ohne Login oder Webhook-Secret abstürzen lassen konnte.
+- API-Keys, Tokens, Passwörter und `Authorization`-Header werden jetzt in Logmeldungen deutlich gründlicher maskiert, auch in URLs, Fehlerdetails und Stacktraces (siehe oben). Nicht jedes Geheimnis wird erkannt. Prüfe Logs deshalb, bevor du sie weitergibst.
 
 #### ⚡ Verbesserungen
-- Eine Abfrage ohne Änderungen braucht nur noch eine Anfrage statt bis zu fünf. Ältere Seiten werden nur gelesen, wenn sich etwas geändert hat, mindestens aber einmal pro Stunde.
+- Eine Abfrage ohne Änderungen braucht meist nur noch einen API-Aufruf statt bis zu fünf. Ältere Seiten werden nur gelesen, wenn sich etwas geändert hat, mindestens aber einmal pro Stunde.
 - Die Bibliotheksliste wird 15 Minuten zwischengespeichert, wartende Inhalte werden gemeinsam geladen, und Staffeln ohne Folgen werden nicht mehr bei jeder Abfrage geprüft.
 - Titel werden in einem kleinen Index gesucht, der einmal geladen und danach nur mit Änderungen aktualisiert wird, statt einer Suche pro Titel. Das beschleunigt auch `/collection`, `/cast`, `/discover` und ähnliche Befehle.
 - Bei Fehlern wie HTTP 503/429 wartet der Poller nach jedem Versuch länger und beachtet `Retry-After`.
