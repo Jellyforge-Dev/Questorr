@@ -70,7 +70,7 @@ describe("bot avatar", () => {
   it("keeps an avatar that was changed or removed afterwards", async () => {
     const bot = createBot();
     await updateBotAvatar(bot);
-    for (const chosen of ["myown", null]) {
+    for (const chosen of ["myown", null, "oldhash"]) { // the last one: old image restored
       bot.user.avatar = chosen;
       vi.setSystemTime(Date.now() + 24 * HOUR);
       await restart();
