@@ -340,9 +340,9 @@ Got an idea? [Open a feature request](https://github.com/Jellyforge-Dev/Questorr
 
 ![Discord setup](docs/GIFs/Discord-BotSetup.gif)
 
-> Questorr automatically uploads its own logo as the bot's Discord avatar
-> the first time it starts — no need to set one manually unless you want
-> something different.
+> Questorr uploads its own logo as the bot's Discord avatar once, at the first
+> start and after a new logo design (since v2.4.6). A previous avatar is saved in
+> the `config` folder. If you set another one in Discord afterwards, it is kept.
 
 </details>
 

@@ -343,9 +343,9 @@ Du hast eine Idee? [Stelle einen Feature-Request](https://github.com/Jellyforge-
 
 ![Discord-Einrichtung](docs/GIFs/Discord-BotSetup.gif)
 
-> Questorr lädt beim ersten Start automatisch sein eigenes Logo als
-> Bot-Avatar hoch — du musst keins manuell setzen, außer du willst ein
-> anderes.
+> Questorr lädt sein eigenes Logo einmalig als Bot-Avatar hoch: beim ersten Start
+> und nach einem neuen Logo-Design (seit v2.4.6). Ein vorheriger Avatar wird im
+> Ordner `config` gesichert. Setzt du danach in Discord einen anderen, bleibt er.
 
 </details>
 

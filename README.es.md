@@ -344,9 +344,9 @@ Las solicitudes de funciones aprobadas se siguen en el tablero público del proy
 
 ![Configuración de Discord](docs/GIFs/Discord-BotSetup.gif)
 
-> Questorr sube automáticamente su propio logo como avatar de Discord del
-> bot la primera vez que arranca — no hace falta configurar uno
-> manualmente salvo que quieras algo distinto.
+> Questorr sube su propio logo como avatar de Discord del bot una sola vez: en el
+> primer arranque y tras un nuevo diseño del logo (desde v2.4.6). El avatar anterior
+> se guarda en la carpeta `config`. Si después eliges otro en Discord, se conserva.
 
 </details>
 

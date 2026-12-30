@@ -4,13 +4,6 @@
 
 ## English
 
-### 🚧 Unreleased
-
-#### ✨ New
-- New Questorr logo with separate versions for the dark and light theme, plus a matching icon and default bot avatar. An avatar that is already set in Discord is not replaced.
-
----
-
 ### 🚨 v2.4.6
 
 > **Important fix, please update.** Since v2.4.0, Questorr started a full Jellyfin
@@ -23,8 +16,22 @@
 > Sonarr/Radarr notify Jellyfin. If you relied on Questorr's scans, notifications
 > will otherwise arrive later or not at all.
 
+> **Security: check your old logs.** When a request to Seerr failed, older versions
+> could write the Seerr API key into the log files and the container log. If anybody
+> else can read them, or you have shared logs (e.g. in an issue), create a new API key
+> in Seerr and enter it in Questorr. Existing log files are not changed or deleted.
+
+> **The avatar of your bot is replaced once.** Every bot receives the new Questorr
+> logo at the first start, even if you have set your own avatar. The old image is saved
+> as `config/avatar-backup-….png` (or `.gif`) before. To use it again, upload it in the
+> [Discord Developer Portal](https://discord.com/developers/applications) under
+> *Bot → Icon*. Questorr does not touch it after that.
+
 #### ✨ New
 - Season and episode notifications from the Jellyfin poller now show the poster and backdrop of the show, a description and a *View on Seerr* button.
+- New Questorr logo with separate versions for the dark and light theme, a matching icon and a new bot avatar (see above).
+- The DM about a new season of a subscribed series now has buttons, e.g. to watch the season. They follow the button settings of the DM for available titles.
+- Newer Seerr versions can store several Discord IDs per user. Questorr uses the `requestedBy_settings_discordIds` field if it contains exactly one ID. With several IDs, map the user in the dashboard (step 5). Existing mappings always come first.
 
 #### 🐛 Fixes
 - Removed the automatic Jellyfin library scans and the `JELLYFIN_AUTO_REFRESH` setting. An existing value is ignored and deleted from `config.json`. Questorr now only reads from Jellyfin, including *Poll now*.
@@ -42,9 +49,16 @@
 - Season and episode notifications were sent before Jellyfin had identified the files. They now wait for metadata (up to about 30 minutes), like movies and series.
 - Episodes that Jellyfin only lists as *missing*, and seasons without any available episode, are no longer announced.
 - The requester's avatar was missing on requests made directly in Seerr. The avatar of the mapped Discord user is now used.
+- A second request for the same series was ignored for 48 hours after the first "Now available" message, including the DM. Every request now gets its own message and DM. A movie is still announced only once per channel, but every requester gets a DM.
+- Two requests for the same title within 30 seconds were treated as one.
+- If a message could not be sent to the channel, the requester did not get a DM either. Both are now independent. If Seerr sends the webhook again, only the missing part is sent.
+- Movies and series that Seerr knows but nobody requested (e.g. added in Radarr/Sonarr) were never announced. Better versions of old movies are still not announced as new.
+- Seasons and episodes were looked up in Seerr with the wrong id. This caused "Error checking media status" warnings and delays, and could suppress messages.
+- Log messages with an additional error text were hard to read or incomplete.
 
 #### 🔒 Security
 - Updated `body-parser` to 1.20.9 (GHSA-27r3-jxmh-p828). A single crafted request to the Questorr port could crash the bot, without a login or webhook secret.
+- API keys, tokens, passwords and `Authorization` headers are now removed from all log messages, including URLs, error details and stack traces (see above).
 
 #### ⚡ Improvements
 - A poll without changes now needs one request instead of up to five. Older pages are only read when something changed, and at least once an hour.
@@ -53,6 +67,11 @@
 - On errors such as HTTP 503/429, the poller waits longer after each attempt and respects `Retry-After`.
 - Clearer log messages when the poller starts, stops or fails. The debug log shows API calls, items found and duration of every poll.
 - The shortest poll interval is now 30 seconds.
+- The Docker image now contains its real version and Git commit as labels.
+
+#### ℹ️ Known limitations
+- Messages that Discord does not accept are not stored for later. Webhooks that arrive while the bot is stopped are lost as well, because Seerr does not send them again.
+- The 6-hour search for titles that Jellyfin scans later ends when Questorr is restarted.
 
 ---
 
@@ -324,13 +343,6 @@ The browser now warns before navigating away from the dashboard when there are u
 
 ## Deutsch
 
-### 🚧 Unveröffentlicht
-
-#### ✨ Neu
-- Neues Questorr-Logo mit eigener Version für den dunklen und den hellen Modus, dazu passendes Icon und Standard-Avatar für den Bot. Ein in Discord bereits gesetzter Avatar wird nicht ersetzt.
-
----
-
 ### 🚨 v2.4.6
 
 > **Wichtiger Bugfix, bitte aktualisieren.** Seit v2.4.0 startete Questorr vor jeder
@@ -344,8 +356,23 @@ The browser now warns before navigating away from the dashboard when there are u
 > eine Benachrichtigung durch Sonarr/Radarr. Wer sich auf die Scans von Questorr
 > verlassen hat, bekommt Meldungen sonst später oder gar nicht.
 
+> **Sicherheit: Bitte alte Logs prüfen.** Schlug eine Anfrage an Seerr fehl, konnten
+> ältere Versionen den Seerr-API-Key in die Logdateien und das Container-Log schreiben.
+> Können andere diese Logs lesen oder hast du Logs weitergegeben (z. B. in einem Issue),
+> erzeuge in Seerr einen neuen API-Key und trage ihn in Questorr ein. Vorhandene
+> Logdateien werden weder geändert noch gelöscht.
+
+> **Der Avatar deines Bots wird einmalig ersetzt.** Jeder Bot erhält beim ersten Start
+> das neue Questorr-Logo, auch wenn du einen eigenen Avatar gesetzt hast. Das alte Bild
+> wird vorher als `config/avatar-backup-….png` (oder `.gif`) gesichert. Um es wieder zu
+> verwenden, lade es im [Discord Developer Portal](https://discord.com/developers/applications)
+> unter *Bot → Icon* hoch. Questorr ändert es danach nicht mehr.
+
 #### ✨ Neu
 - Staffel- und Episoden-Meldungen des Jellyfin-Pollers zeigen jetzt Poster und Hintergrundbild der Serie, eine Beschreibung und einen *In Seerr ansehen*-Button.
+- Neues Questorr-Logo mit eigener Version für den dunklen und den hellen Modus, dazu ein passendes Icon und ein neuer Bot-Avatar (siehe oben).
+- Die DM über eine neue Staffel einer abonnierten Serie hat jetzt Buttons, z. B. zum Ansehen der Staffel. Es gelten die Button-Einstellungen der DM für verfügbare Titel.
+- Neuere Seerr-Versionen können mehrere Discord-IDs pro Benutzer speichern. Questorr verwendet das Feld `requestedBy_settings_discordIds`, wenn es genau eine ID enthält. Bei mehreren IDs ordne den Benutzer im Dashboard zu (Schritt 5). Bestehende Zuordnungen haben immer Vorrang.
 
 #### 🐛 Fixes
 - Automatische Jellyfin-Bibliotheksscans und die Einstellung `JELLYFIN_AUTO_REFRESH` entfernt. Ein vorhandener Wert wird ignoriert und aus der `config.json` gelöscht. Questorr liest jetzt nur noch aus Jellyfin, auch bei *Jetzt prüfen*.
@@ -363,9 +390,16 @@ The browser now warns before navigating away from the dashboard when there are u
 - Staffel- und Episoden-Meldungen kamen, bevor Jellyfin die Dateien erkannt hatte. Sie warten jetzt wie Filme und Serien auf Metadaten (bis zu etwa 30 Minuten).
 - Episoden, die Jellyfin nur als *fehlend* führt, und Staffeln ohne verfügbare Episode werden nicht mehr gemeldet.
 - Bei direkt in Seerr gestellten Anfragen fehlte das Bild des Anfragers. Jetzt wird der Avatar des zugeordneten Discord-Nutzers verwendet.
+- Eine zweite Anfrage für dieselbe Serie wurde nach der ersten „Jetzt verfügbar“-Meldung 48 Stunden lang ignoriert, einschließlich der DM. Jede Anfrage erhält jetzt ihre eigene Meldung und DM. Ein Film wird weiterhin nur einmal pro Channel gemeldet, aber alle Anfragenden erhalten eine DM.
+- Zwei Anfragen für denselben Titel innerhalb von 30 Sekunden wurden als eine behandelt.
+- Konnte eine Nachricht nicht in den Channel gesendet werden, fiel auch die DM weg. Beides ist jetzt unabhängig. Sendet Seerr den Webhook erneut, wird nur der fehlende Teil verschickt.
+- Filme und Serien, die Seerr kennt, aber niemand angefragt hat (z. B. in Radarr/Sonarr hinzugefügt), wurden nie gemeldet. Bessere Versionen alter Filme werden weiterhin nicht als neu gemeldet.
+- Staffeln und Episoden wurden in Seerr mit der falschen ID abgefragt. Das verursachte „Error checking media status“-Warnungen und Verzögerungen und konnte Meldungen unterdrücken.
+- Logmeldungen mit zusätzlichem Fehlertext waren schwer lesbar oder unvollständig.
 
 #### 🔒 Sicherheit
 - `body-parser` auf 1.20.9 aktualisiert (GHSA-27r3-jxmh-p828). Eine einzelne präparierte Anfrage an den Questorr-Port konnte den Bot abstürzen lassen, ohne Login oder Webhook-Secret.
+- API-Keys, Tokens, Passwörter und `Authorization`-Header werden jetzt aus allen Logmeldungen entfernt, auch aus URLs, Fehlerdetails und Stacktraces (siehe oben).
 
 #### ⚡ Verbesserungen
 - Eine Abfrage ohne Änderungen braucht nur noch eine Anfrage statt bis zu fünf. Ältere Seiten werden nur gelesen, wenn sich etwas geändert hat, mindestens aber einmal pro Stunde.
@@ -374,6 +408,11 @@ The browser now warns before navigating away from the dashboard when there are u
 - Bei Fehlern wie HTTP 503/429 wartet der Poller nach jedem Versuch länger und beachtet `Retry-After`.
 - Klarere Logmeldungen bei Start, Stopp und Fehlern des Pollers. Im Debug-Log stehen API-Aufrufe, gefundene Inhalte und Dauer jeder Abfrage.
 - Das kürzeste Abfrageintervall beträgt jetzt 30 Sekunden.
+- Das Docker-Image enthält jetzt seine echte Version und den Git-Commit als Labels.
+
+#### ℹ️ Bekannte Einschränkungen
+- Nachrichten, die Discord nicht annimmt, werden nicht für später gespeichert. Auch Webhooks, die bei gestopptem Bot eintreffen, gehen verloren, weil Seerr sie nicht erneut sendet.
+- Die 6-stündige Suche nach Titeln, die Jellyfin später erfasst, endet bei einem Neustart von Questorr.
 
 ---
 

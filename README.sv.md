@@ -341,9 +341,9 @@ Har du en idé? [Skapa en funktionsförfrågan](https://github.com/Jellyforge-De
 
 ![Discord-konfiguration](docs/GIFs/Discord-BotSetup.gif)
 
-> Questorr laddar automatiskt upp sin egen logotyp som botens
-> Discord-avatar första gången den startar — ingen anledning att ställa
-> in en manuellt om du inte vill ha något annat.
+> Questorr laddar upp sin egen logotyp som botens Discord-avatar en gång: vid första
+> starten och efter en ny logotypdesign (sedan v2.4.6). Den tidigare avataren sparas
+> i mappen `config`. Om du sedan väljer en annan i Discord behålls den.
 
 </details>
 

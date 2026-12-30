@@ -343,9 +343,10 @@ Tu as une idée ? [Ouvre une demande de fonctionnalité](https://github.com/Jell
 
 ![Configuration Discord](docs/GIFs/Discord-BotSetup.gif)
 
-> Questorr téléverse automatiquement son propre logo comme avatar Discord
-> du bot au premier démarrage — pas besoin d'en définir un manuellement,
-> sauf si tu veux quelque chose de différent.
+> Questorr téléverse son propre logo comme avatar Discord du bot une seule fois : au
+> premier démarrage et après un nouveau design du logo (depuis v2.4.6). L'avatar
+> précédent est sauvegardé dans le dossier `config`. Si tu en choisis ensuite un
+> autre dans Discord, il est conservé.
 
 </details>
 

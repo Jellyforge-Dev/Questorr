@@ -344,9 +344,10 @@ Tem uma ideia? [Abra uma solicitação de funcionalidade](https://github.com/Jel
 
 ![Configuração do Discord](docs/GIFs/Discord-BotSetup.gif)
 
-> O Questorr faz upload automático do próprio logo como avatar do bot no
-> Discord na primeira vez que inicia — não é necessário definir um
-> manualmente, a menos que você queira algo diferente.
+> O Questorr envia o próprio logo como avatar do bot no Discord uma única vez: na
+> primeira inicialização e após um novo design do logo (desde a v2.4.6). O avatar
+> anterior é salvo na pasta `config`. Se depois você escolher outro no Discord, ele
+> é mantido.
 
 </details>
 
