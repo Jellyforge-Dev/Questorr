@@ -1,11 +1,14 @@
 <div align="center">
-  <img src="./assets/logo-transparent.png" alt="Questorr Logo" width="160"/>
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="./assets/logo-light.png">
+    <img src="./assets/logo-dark.png" alt="Questorr Logo" width="300"/>
+  </picture>
 
   # Questorr
 
   **Un bot Discord auto-hébergé qui relie Jellyfin et Seerr — avec des notifications intelligentes, un routage automatique des salons et un tableau de bord web complet.**
 
-  [![Version](https://img.shields.io/badge/version-2.4.5-brightgreen)](https://github.com/Jellyforge-Dev/Questorr/releases)
+  [![Version](https://img.shields.io/badge/version-2.4.6-brightgreen)](https://github.com/Jellyforge-Dev/Questorr/releases)
   [![Docker](https://img.shields.io/badge/Docker-jellyforge%2Fquestorr-blue?logo=docker)](https://hub.docker.com/r/jellyforge/questorr)
   [![License](https://img.shields.io/badge/License-AGPL--3.0-blue)](LICENSE)
   [![Discord](https://img.shields.io/badge/Discord-Rejoindre-5865F2?logo=discord&logoColor=white)](https://discord.gg/rXANrXJqVf)
@@ -52,7 +55,7 @@
 | 🚦 Quota par utilisateur | Limite glissante optionnelle de demandes sur 7 jours par utilisateur, avec rôles de contournement et utilisateurs illimités |
 | 🔔 Notifications intelligentes | Embeds Discord riches pour tous les événements Seerr (en attente, approuvé, disponible, refusé, échoué, tickets) |
 | 📺 Routage des salons | Notifications automatiquement routées vers le bon salon en fonction du dossier racine Radarr/Sonarr |
-| 🔕 Événements privés | Les notifications de nouvelle demande et de refus vont directement au demandeur en DM — jamais dans le salon public |
+| 🔕 Événements privés | Les nouvelles demandes vont dans le salon admin et en DM au demandeur, les refus uniquement en DM — jamais dans un salon de bibliothèque |
 | ✉️ DM privés | Les utilisateurs reçoivent un DM quand leur contenu demandé est approuvé, refusé ou devient disponible |
 | 🔘 Boutons configurables | Choisir quels boutons (Voir sur Seerr, Regarder maintenant, Letterboxd, IMDb) apparaissent sur les embeds de notification |
 | 👤 Association d'utilisateurs | Lier les comptes Discord aux comptes Seerr pour que les demandes apparaissent avec le bon utilisateur |
@@ -143,7 +146,7 @@ Paramètres de transfert du reverse proxy : Schéma : `http` · Hôte / Forward 
 |---|---|
 | `latest` | Dernière version stable |
 | `dev` | Build de développement (peut être instable) |
-| p. ex. `2.4.5` | Version précise fixée — voir les [Releases](https://github.com/Jellyforge-Dev/Questorr/releases) pour tous les tags |
+| p. ex. `2.4.6` | Version précise fixée — voir les [Releases](https://github.com/Jellyforge-Dev/Questorr/releases) pour tous les tags |
 
 ### Manuel (développement)
 
@@ -243,7 +246,7 @@ Utilise le bouton **Tester les boutons** pour envoyer une notification d'aperçu
 |---|---|---|
 | `WEBHOOK_PORT` | Port du serveur web | `8282` |
 | `LOG_LEVEL` | `error` / `warn` / `info` / `verbose` / `debug` | `info` |
-| `TRUST_PROXY` | Mettre à `false` pour désactiver le trust proxy (p. ex. sans reverse proxy) | `true` |
+| `TRUST_PROXY` | Nombre de reverse proxies devant Questorr. Mettre à `false` sans reverse proxy | `1` |
 
 Tous les autres paramètres sont gérés via le tableau de bord web et enregistrés dans `config/config.json`.
 
@@ -263,7 +266,7 @@ Questorr inclut le durcissement de sécurité suivant :
 | Trust proxy configurable | `TRUST_PROXY=false` désactive le trust proxy pour les déploiements directs |
 | Permissions de répertoire | Les répertoires de configuration sont créés avec `0o755` au lieu de `0o777` |
 | Journalisation d'audit | Les accès au secret du webhook et à la clé API du widget sont journalisés |
-| Mises à jour des dépendances | Toutes les dépendances npm mises à jour, 0 vulnérabilité connue |
+| Mises à jour des dépendances | Les alertes de sécurité des dépendances npm sont examinées et corrigées par des mises à jour |
 
 ---
 
@@ -325,9 +328,9 @@ Tu as une idée ? [Ouvre une demande de fonctionnalité](https://github.com/Jell
 ![Recommandations](docs/GIFs/Miscellaneous_Recommendation-BotSetup.gif)
 
 > Daily Random Pick et Daily Recommendation postent automatiquement selon
-> un horaire que tu définis à l'étape 7 — l'un fait ressortir un titre
-> aléatoire de ta bibliothèque Jellyfin existante, l'autre une nouvelle
-> suggestion TMDB.
+> un horaire que tu définis à l'étape 7. Daily Random Pick propose un titre
+> de TMDB, Daily Recommendation un titre de ta bibliothèque Jellyfin
+> existante.
 
 </details>
 
@@ -340,9 +343,10 @@ Tu as une idée ? [Ouvre une demande de fonctionnalité](https://github.com/Jell
 
 ![Configuration Discord](docs/GIFs/Discord-BotSetup.gif)
 
-> Questorr téléverse automatiquement son propre logo comme avatar Discord
-> du bot au premier démarrage — pas besoin d'en définir un manuellement,
-> sauf si tu veux quelque chose de différent.
+> Questorr téléverse son propre logo comme avatar Discord du bot une seule fois : au
+> premier démarrage et après un nouveau design du logo (depuis v2.4.6). L'avatar
+> précédent est sauvegardé dans le dossier `config`. Si tu en choisis ensuite un
+> autre dans Discord, il est conservé.
 
 </details>
 
@@ -389,6 +393,12 @@ Tu as une idée ? [Ouvre une demande de fonctionnalité](https://github.com/Jell
 > configurer uniquement cette étape et ignorer complètement Seerr/Radarr/
 > Sonarr** si tout ce que tu veux, c'est que Discord annonce le nouveau
 > contenu de la bibliothèque, sans aucun flux de demande/approbation.
+
+> ⚠️ **Questorr lit uniquement les données de Jellyfin et ne lance jamais d'analyse
+> de la bibliothèque** (depuis v2.4.6). Jellyfin doit détecter lui-même les
+> nouveaux fichiers : active la surveillance en temps réel des bibliothèques,
+> planifie une analyse ou laisse Sonarr/Radarr prévenir Jellyfin
+> (*Settings → Connect*).
 
 </details>
 
@@ -440,6 +450,11 @@ Tu as une idée ? [Ouvre une demande de fonctionnalité](https://github.com/Jell
 docker pull jellyforge/questorr:latest
 docker compose up -d
 ```
+
+> **Mise à jour depuis la v2.4.5 ou une version antérieure ?** Questorr ne lance plus
+> d'analyse de la bibliothèque Jellyfin, et l'avatar de ton bot est remplacé une fois.
+> Si tu utilises des salons séparés pour les épisodes ou les saisons, sélectionne-les
+> à nouveau à l'étape 4 et enregistre. Détails dans le [changelog](docs/CHANGELOG.md).
 
 ---
 

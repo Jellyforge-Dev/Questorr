@@ -1,11 +1,14 @@
 <div align="center">
-  <img src="./assets/logo-transparent.png" alt="Questorr Logo" width="160"/>
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="./assets/logo-light.png">
+    <img src="./assets/logo-dark.png" alt="Questorr Logo" width="300"/>
+  </picture>
 
   # Questorr
 
   **Um bot do Discord auto-hospedado que conecta Jellyfin e Seerr — com notificações inteligentes, roteamento automático de canais e um dashboard web completo.**
 
-  [![Version](https://img.shields.io/badge/version-2.4.5-brightgreen)](https://github.com/Jellyforge-Dev/Questorr/releases)
+  [![Version](https://img.shields.io/badge/version-2.4.6-brightgreen)](https://github.com/Jellyforge-Dev/Questorr/releases)
   [![Docker](https://img.shields.io/badge/Docker-jellyforge%2Fquestorr-blue?logo=docker)](https://hub.docker.com/r/jellyforge/questorr)
   [![License](https://img.shields.io/badge/License-AGPL--3.0-blue)](LICENSE)
   [![Discord](https://img.shields.io/badge/Discord-Entrar-5865F2?logo=discord&logoColor=white)](https://discord.gg/rXANrXJqVf)
@@ -52,7 +55,7 @@
 | 🚦 Cota por usuário | Limite rolante opcional de 7 dias por usuário, com cargos de bypass e usuários ilimitados |
 | 🔔 Notificações inteligentes | Embeds ricos do Discord para todos os eventos do Seerr (pendente, aprovado, disponível, recusado, falhou, problemas) |
 | 📺 Roteamento de canais | Notificações roteadas automaticamente para o canal correto com base na pasta raiz do Radarr/Sonarr |
-| 🔕 Eventos privados | Notificações de nova solicitação e recusa vão diretamente ao solicitante por DM — não para o canal público |
+| 🔕 Eventos privados | Novas solicitações vão para o canal de administração e por DM ao solicitante; recusas, somente por DM — nunca para um canal de biblioteca |
 | ✉️ DMs privadas | Usuários recebem uma DM quando o conteúdo solicitado é aprovado, recusado ou fica disponível |
 | 🔘 Alternância de botões | Escolha quais botões (Ver no Seerr, Assistir Agora, Letterboxd, IMDb) aparecem nos embeds de notificação |
 | 👤 Vinculação de usuários | Vincule contas do Discord a contas do Seerr para que as solicitações apareçam do usuário correto |
@@ -143,7 +146,7 @@ Configurações de encaminhamento do proxy reverso: Esquema: `http` · Host / Fo
 |---|---|
 | `latest` | Última versão estável |
 | `dev` | Build de desenvolvimento (pode ser instável) |
-| ex.: `2.4.5` | Versão específica fixada — veja [Releases](https://github.com/Jellyforge-Dev/Questorr/releases) para todas as tags |
+| ex.: `2.4.6` | Versão específica fixada — veja [Releases](https://github.com/Jellyforge-Dev/Questorr/releases) para todas as tags |
 
 ### Manual (Desenvolvimento)
 
@@ -244,7 +247,7 @@ Use o botão **Test Buttons** para enviar uma notificação de prévia ao seu ca
 |---|---|---|
 | `WEBHOOK_PORT` | Porta do servidor web | `8282` |
 | `LOG_LEVEL` | `error` / `warn` / `info` / `verbose` / `debug` | `info` |
-| `TRUST_PROXY` | Defina como `false` para desativar o trust proxy (ex.: sem proxy reverso) | `true` |
+| `TRUST_PROXY` | Número de proxies reversos na frente do Questorr. Defina `false` se não usar nenhum | `1` |
 
 Todas as outras configurações são gerenciadas pelo dashboard web e salvas em `config/config.json`.
 
@@ -264,7 +267,7 @@ O Questorr inclui os seguintes reforços de segurança:
 | Trust proxy configurável | `TRUST_PROXY=false` desativa o trust proxy para implantações diretas |
 | Permissões de diretório | Diretórios de configuração criados com `0o755` em vez de `0o777` |
 | Log de auditoria | Acessos ao segredo do webhook e à chave de API do widget são registrados |
-| Atualizações de dependências | Todas as dependências npm atualizadas, 0 vulnerabilidades conhecidas |
+| Atualizações de dependências | Os alertas de segurança das dependências npm são analisados e corrigidos com atualizações |
 
 ---
 
@@ -326,9 +329,9 @@ Tem uma ideia? [Abra uma solicitação de funcionalidade](https://github.com/Jel
 ![Recomendações](docs/GIFs/Miscellaneous_Recommendation-BotSetup.gif)
 
 > A seleção aleatória diária e a recomendação diária são publicadas
-> automaticamente em um horário que você define na Etapa 7 — uma mostra
-> um título aleatório da sua biblioteca Jellyfin existente, a outra uma
-> nova sugestão do TMDB.
+> automaticamente em um horário que você define na Etapa 7. A seleção
+> aleatória sugere um título do TMDB, e a recomendação diária escolhe um
+> da sua biblioteca Jellyfin existente.
 
 </details>
 
@@ -341,9 +344,10 @@ Tem uma ideia? [Abra uma solicitação de funcionalidade](https://github.com/Jel
 
 ![Configuração do Discord](docs/GIFs/Discord-BotSetup.gif)
 
-> O Questorr faz upload automático do próprio logo como avatar do bot no
-> Discord na primeira vez que inicia — não é necessário definir um
-> manualmente, a menos que você queira algo diferente.
+> O Questorr envia o próprio logo como avatar do bot no Discord uma única vez: na
+> primeira inicialização e após um novo design do logo (desde a v2.4.6). O avatar
+> anterior é salvo na pasta `config`. Se depois você escolher outro no Discord, ele
+> é mantido.
 
 </details>
 
@@ -389,6 +393,11 @@ Tem uma ideia? [Abra uma solicitação de funcionalidade](https://github.com/Jel
 > e pular Seerr/Radarr/Sonarr completamente** se tudo que você quer é que
 > o Discord anuncie conteúdo novo da biblioteca, sem nenhum fluxo de
 > solicitação/aprovação.
+
+> ⚠️ **O Questorr apenas lê dados do Jellyfin e nunca inicia varreduras da
+> biblioteca** (desde a v2.4.6). O próprio Jellyfin precisa detectar os arquivos
+> novos: ative o monitoramento em tempo real das bibliotecas, agende uma varredura
+> ou deixe o Sonarr/Radarr avisar o Jellyfin (*Settings → Connect*).
 
 </details>
 
@@ -442,6 +451,11 @@ Tem uma ideia? [Abra uma solicitação de funcionalidade](https://github.com/Jel
 docker pull jellyforge/questorr:latest
 docker compose up -d
 ```
+
+> **Atualizando da v2.4.5 ou anterior?** O Questorr não inicia mais varreduras da
+> biblioteca do Jellyfin, e o avatar do seu bot é substituído uma vez. Se você usa
+> canais separados para episódios ou temporadas, selecione-os novamente na Etapa 4 e
+> salve. Detalhes no [changelog](docs/CHANGELOG.md).
 
 ---
 

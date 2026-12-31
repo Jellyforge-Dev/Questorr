@@ -122,7 +122,8 @@ Anfragen des Aufrufers.
 ### 🔔 `/subscribe …`
 Persönliche Abonnements verwalten. Vier Unterbefehle:
 - **`/subscribe series <titel>`** — bekomme eine **DM, wenn eine neue Staffel** der
-  Serie auf Jellyfin erscheint. `title` mit Autovervollständigung.
+  Serie auf Jellyfin erscheint, sobald sie eine Folge hat. Die DM zeigt das Poster und
+  die Buttons der DM für verfügbare Titel. `title` mit Autovervollständigung.
 - **`/subscribe remove <titel>`** — Serie deabonnieren. `title` vervollständigt nur
   **deine eigenen** Abos.
 - **`/subscribe weekly`** — schaltet eine **persönliche wöchentliche
@@ -239,8 +240,10 @@ Manche Ereignisse (z. B. *Medium verfügbar*) enthalten den Root Folder nicht im
 Payload; Questorr fragt dann Seerr und Radarr/Sonarr, bevor es zurückfällt.
 
 ### 🔕 Private Ereignisse & DMs
-- **Ausstehende Genehmigung** und **Ablehnung** gehen **nur als DM** an den
-  Anfragenden — nie in einen öffentlichen Channel.
+- **Ausstehende Genehmigungen** gehen in den **Admin-Channel** und als DM an den
+  Anfragenden. **Ablehnungen** gehen **nur als DM** an den Anfragenden. Lege einen
+  privaten Admin-Channel fest, sonst erscheinen ausstehende Anfragen im
+  Standard-Seerr-Channel.
 - Anfragende bekommen eine DM, wenn ihr Inhalt **genehmigt, abgelehnt oder
   verfügbar** wird.
 - Mit `APPROVAL_DM_ONLY` (Standard an) sind Genehmigungen DM-only, um Channels ruhig zu halten.
@@ -297,9 +300,22 @@ ausstehend → genehmigt/abgelehnt.
 
 ### 📡 Jellyfin-Poller
 Erkennt neu hinzugefügte Jellyfin-Inhalte **ohne** das Jellyfin-Webhook-Plugin.
-Pollt alle `JELLYFIN_POLL_INTERVAL_SECONDS`, stößt optional vorher einen
-Bibliotheks-Scan an (`JELLYFIN_AUTO_REFRESH`) und benachrichtigt nur Inhalte, die
-in den letzten `JELLYFIN_RECENT_ADDED_DAYS` Tagen hinzukamen.
+Pollt alle `JELLYFIN_POLL_INTERVAL_SECONDS` und benachrichtigt nur Inhalte, die in
+den letzten `JELLYFIN_RECENT_ADDED_DAYS` Tagen hinzukamen.
+
+> ⚠️ **Questorr liest nur aus Jellyfin und startet keine Bibliotheksscans** (seit
+> v2.4.6). Das gilt auch für *Jetzt prüfen*: Dabei wird nur abgefragt, was Jellyfin
+> bereits kennt. Neue Dateien muss Jellyfin selbst erfassen: über die
+> Echtzeitüberwachung der Bibliotheken, einen geplanten Scan oder eine
+> Benachrichtigung durch Sonarr/Radarr (*Settings → Connect*). Die frühere
+> Einstellung `JELLYFIN_AUTO_REFRESH` wurde entfernt. Ein vorhandener Wert wird
+> ignoriert und aus der `config.json` gelöscht.
+
+Ist Jellyfin nicht erreichbar oder überlastet (z. B. HTTP 503/429), wartet der
+Poller nach jedem Fehlversuch länger (bis zu 10 Minuten oder so lange, wie
+`Retry-After` es verlangt). Bereits gefundene Inhalte bleiben in der Warteschlange
+und werden später gemeldet. Mit `LOG_LEVEL=debug` protokolliert jeder Poll die
+Anzahl der API-Aufrufe, die gefundenen Inhalte und seine Dauer.
 
 ### 🧩 Einbettbares Status-Widget
 Ein HTML-Widget (für Homarr / Homepage / Organizr) mit Bot-Status, Statistiken und
@@ -350,7 +366,7 @@ angewendet (kein Flackern) und pro Browser gemerkt. Animationen (Entrance,
 Scroll-Reveals, fallende Tetris-Blöcke) respektieren `prefers-reduced-motion`.
 
 ### 🌍 Mehrsprachigkeit
-Dashboard und Bot sprechen **Englisch** und **Deutsch**. Die UI-Sprache wird pro
+Dashboard und Bot sprechen **Englisch**, **Deutsch**, **Französisch**, **Spanisch**, **brasilianisches Portugiesisch** und **Schwedisch**. Die UI-Sprache wird pro
 Browser gemerkt. Die Bot-Antwortsprache (`BOT_LANGUAGE`) wird einmalig aus der
 Sprache übernommen, die beim Anlegen des ersten Admin-Kontos auf dem
 Login/Registrierungs-Bildschirm eingestellt war — danach jederzeit unabhängig
@@ -396,8 +412,8 @@ der Dashboard-Assistent setzt die wichtigen für dich.
 | `JELLYFIN_API_KEY` | `""` | Jellyfin-API-Key. |
 | `JELLYFIN_SERVER_ID` | `""` | Jellyfin-Server-ID (für Deep-Links). |
 | `JELLYFIN_CHANNEL_ID` | `""` | Letzter Rückfall-Channel für Benachrichtigungen. |
-| `JELLYFIN_EPISODE_CHANNEL_ID` | `""` | Channel für Neue-Episode-Benachrichtigungen. |
-| `JELLYFIN_SEASON_CHANNEL_ID` | `""` | Channel für Neue-Staffel-Benachrichtigungen. |
+| `JELLYFIN_EPISODE_CHANNEL_ID` | `""` | Channel für neue Episoden, die der Jellyfin-Poller meldet. Gilt für alle Bibliotheken und hat Vorrang vor der Bibliotheks-Zuordnung; leer = normales Routing. |
+| `JELLYFIN_SEASON_CHANNEL_ID` | `""` | Channel für neue Staffeln, die der Jellyfin-Poller meldet. Gleiche Regeln wie oben; betrifft keine Seerr-Anfrage-Meldungen. |
 | `JELLYFIN_NOTIFICATION_LIBRARIES` | `{}` | Zuordnung Jellyfin-Bibliothek → Discord-Channel (Routing). |
 | `JELLYFIN_NOTIFY_MOVIES` | `"true"` | Benachrichtigen, wenn ein Film hinzukommt. |
 | `JELLYFIN_NOTIFY_SERIES` | `"true"` | Benachrichtigen, wenn eine Serie hinzukommt. |
@@ -407,10 +423,9 @@ der Dashboard-Assistent setzt die wichtigen für dich.
 ### Jellyfin-Poller (Neuzugang-Erkennung)
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
-| `JELLYFIN_POLL_INTERVAL_SECONDS` | `"120"` | Wie oft Jellyfin auf Neuzugänge geprüft wird. `0` schaltet Polling aus. |
-| `JELLYFIN_AUTO_REFRESH` | `"true"` | Vor jedem Poll einen Jellyfin-Scan anstoßen (gedrosselt auf 1×/60 s). |
+| `JELLYFIN_POLL_INTERVAL_SECONDS` | `"120"` | Wie oft Jellyfin auf Neuzugänge geprüft wird (mindestens 30). `0` schaltet Polling aus. |
 | `JELLYFIN_RECENT_ADDED_DAYS` | `"7"` | Nur Inhalte der letzten N Tage benachrichtigen. `0` deaktiviert den Filter (Power-User; ein manueller Scan kann dann die ganze Bibliothek spammen). |
-| `JELLYFIN_RETRY_DELAY_SECONDS` | `"30"` | Verzögerung vor Wiederholung eines `MEDIA_AVAILABLE`-Events. `0` = aus. |
+| `JELLYFIN_RETRY_DELAY_SECONDS` | `"30"` | Falls Jellyfin einen Titel noch nicht kennt, wenn Seerr ihn als verfügbar meldet: Verzögerung bis zur ersten erneuten Suche. Sie verdoppelt sich jedes Mal (bis 30 Minuten), 6 Stunden lang. Danach erhält die Nachricht den Button *Jetzt ansehen* und wandert in den richtigen Channel. `0` = aus. |
 | `JELLYFIN_POLLER_METADATA_DELAY_SECONDS` | `"60"` | So lange auf eine TMDB-ID warten, bevor benachrichtigt wird. `0` = sofort. |
 | `JELLYFIN_POLLER_SHOW_BUTTON_WATCH` | `"true"` | *Jetzt ansehen*-Button bei Poller-Benachrichtigungen zeigen. |
 | `JELLYFIN_POLLER_SHOW_BUTTON_IMDB` | `"true"` | *IMDb*-Button bei Poller-Benachrichtigungen zeigen. |
@@ -437,7 +452,6 @@ der Dashboard-Assistent setzt die wichtigen für dich.
 |---|---|---|
 | `NOTIFY_ON_AVAILABLE` | `"true"` | Benachrichtigen, wenn ein Medium verfügbar wird. |
 | `APPROVAL_DM_ONLY` | `"true"` | Genehmigungs-Ereignisse nur als DM, nicht in öffentlichen Channel. |
-| `PRIVATE_MESSAGE_MODE` | `"false"` | Veraltet / ohne Funktion — **alle** Command-Antworten sind jetzt immer privat (ephemeral, nur für den ausführenden Nutzer sichtbar). |
 
 ### Seerr-Status-Poller
 | Einstellung | Standard | Bedeutung |
@@ -516,6 +530,7 @@ der Dashboard-Assistent setzt die wichtigen für dich.
 ### Embed-Darstellung
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
+| `EMBED_SHOW_IMAGES` | `"true"` | Poster und Hintergrundbilder in allen Discord-Nachrichten zeigen. |
 | `EMBED_SHOW_CONTENT_RATING` | `"true"` | Altersfreigabe (FSK/MPAA) zeigen. |
 | `CONTENT_RATING_COUNTRY` | `""` | Ländercode für die Altersfreigabe (z. B. `US`, `DE`). |
 | `EMBED_SHOW_PROVIDERS` | `"true"` | Streaming-Anbieter zeigen (Netflix, Disney+, …). |
@@ -536,7 +551,7 @@ ist standardmäßig leer, was „globalen Standard verwenden" bedeutet.
   Ereignisse: `MEDIA_PENDING`, `MEDIA_APPROVED`, `MEDIA_AUTO_APPROVED`,
   `MEDIA_AVAILABLE`, `MEDIA_DECLINED`, `MEDIA_FAILED`, `ISSUE_CREATED`,
   `ISSUE_COMMENT`, `ISSUE_RESOLVED`, `ISSUE_REOPENED`, `TEST`, `DAILY_RANDOM`,
-  `DAILY_RECOMMENDATION`. Leer = Standardtitel der `BOT_LANGUAGE`.
+  `DAILY_RECOMMENDATION`, `JELLYFIN_NEW`. Leer = Standardtitel der `BOT_LANGUAGE`.
 - **`NOTIF_BUTTONS_<EREIGNIS>`** — kommagetrennte Liste der Buttons für ein
   Ereignis, gewählt aus `seerr, watch, letterboxd, imdb`. Leer = globale
   `EMBED_SHOW_BUTTON_*`-Schalter verwenden. Es gibt auch `_DM`-Varianten
@@ -554,15 +569,15 @@ ist standardmäßig leer, was „globalen Standard verwenden" bedeutet.
 ### Lokalisierung & Formatierung
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
-| `LANGUAGE` | `"en"` | Dashboard-Sprache (`en` / `de`). Pro-Browser-Wahl überschreibt dies. |
-| `BOT_LANGUAGE` | `"en"` | Sprache für Discord-Nachrichten/Embeds. |
+| `LANGUAGE` | `"en"` | Dashboard-Sprache (`en`, `de`, `fr`, `es`, `pt_br`, `sv`). Pro-Browser-Wahl überschreibt dies. |
+| `BOT_LANGUAGE` | `"en"` | Sprache für Discord-Nachrichten/Embeds, für alle Benutzer. Gleiche Werte wie `LANGUAGE`. |
 | `DATE_FORMAT` | `"auto"` | Datumsformat; `auto` wählt einen sinnvollen regionalen Standard. |
-| `TIME_FORMAT` | `"auto"` | Zeitformat; `auto` = 24 h für de, 12 h (AM/PM) für en. |
+| `TIME_FORMAT` | `"auto"` | Zeitformat; `auto` = 12 h (AM/PM) für en, 24 h für alle anderen Sprachen. |
 
 ### Widget
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
-| `WIDGET_API_KEY` | `""` | Status-Widget mit Key schützen. Leer = öffentlich. |
+| `WIDGET_API_KEY` | `""` | Key für das Status-Widget. Leer = Widget ist deaktiviert. |
 | `WIDGET_ALLOWED_ORIGINS` | `""` | Leerzeichen-getrennte Liste erlaubter Origins zum Einbetten per iframe. |
 | `WIDGET_ANONYMIZE_STATS` | `"false"` | „User 1", „User 2" statt echter Namen in Widget-Statistiken zeigen. |
 

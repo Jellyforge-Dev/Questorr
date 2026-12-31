@@ -4,6 +4,10 @@ npm-debug.log
 .gitignore
 .env
 config.json
+config/
+questorr-data/
+demo-data/
+lib/config.json
 README.md
 CHANGELOG.md
 CONTRIBUTING.md

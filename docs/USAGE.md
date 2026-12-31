@@ -117,7 +117,8 @@ available, declined, failed. No options — it always shows the caller's request
 ### 🔔 `/subscribe …`
 Manage personal subscriptions. Four subcommands:
 - **`/subscribe series <title>`** — get a **DM when a new season** of that series
-  appears on Jellyfin. `title` is autocompleted.
+  appears on Jellyfin, as soon as it has an episode. The DM shows the poster and the
+  buttons of the DM for available titles. `title` is autocompleted.
 - **`/subscribe remove <title>`** — unsubscribe from a series. `title` autocompletes
   to **your own** subscriptions only.
 - **`/subscribe weekly`** — toggle a **personalised weekly recommendation DM** on/off.
@@ -232,8 +233,9 @@ Some events (e.g. *Media available*) don't include the root folder in the payloa
 Questorr then asks Seerr, and Radarr/Sonarr, before falling back.
 
 ### 🔕 Private events & DMs
-- **Pending approval** and **declined** notifications go **only as a DM** to the
-  requester — never to a public channel.
+- **Pending approval** goes to the **admin channel** and as a DM to the requester.
+  **Declined** goes **only as a DM** to the requester. Set a private admin channel,
+  otherwise pending requests appear in the default Seerr channel.
 - Requesters get a DM when their content is **approved, declined or available**.
 - With `APPROVAL_DM_ONLY` (default on), approval events are DM-only to keep
   channels quiet.
@@ -287,9 +289,21 @@ polls Seerr and DMs the requester on pending → approved/declined transitions.
 
 ### 📡 Jellyfin poller
 Detects newly added Jellyfin content **without** the Jellyfin webhook plugin. It
-polls every `JELLYFIN_POLL_INTERVAL_SECONDS`, optionally triggers a library scan
-first (`JELLYFIN_AUTO_REFRESH`), and only notifies items added within the last
-`JELLYFIN_RECENT_ADDED_DAYS` days.
+polls every `JELLYFIN_POLL_INTERVAL_SECONDS` and only notifies items added within
+the last `JELLYFIN_RECENT_ADDED_DAYS` days.
+
+> ⚠️ **Questorr only reads from Jellyfin and never starts library scans** (since
+> v2.4.6). This also applies to *Poll now*, which only looks at what Jellyfin
+> already knows. Jellyfin has to pick up new files itself: enable real-time
+> monitoring for your libraries, schedule a scan, or let Sonarr/Radarr notify
+> Jellyfin (*Settings → Connect*). The former `JELLYFIN_AUTO_REFRESH` setting was
+> removed. An existing value is ignored and deleted from `config.json`.
+
+If Jellyfin is unreachable or overloaded (e.g. HTTP 503/429), the poller waits
+longer after each failed attempt (up to 10 minutes, or as long as `Retry-After`
+asks for). Items that were already found stay queued and are announced later.
+With `LOG_LEVEL=debug`, every poll logs its number of API calls, the items found
+and its duration.
 
 ### 🧩 Embeddable status widget
 An HTML widget (for Homarr / Homepage / Organizr) showing bot status, statistics
@@ -339,7 +353,7 @@ flash) and remembered per browser. Motion (entrance, scroll reveals, the falling
 Tetris background) honors `prefers-reduced-motion`.
 
 ### 🌍 Multi-language
-The dashboard and bot speak **English** and **German**. UI language is remembered
+The dashboard and bot speak **English**, **German**, **French**, **Spanish**, **Brazilian Portuguese** and **Swedish**. UI language is remembered
 per browser. The bot's reply language (`BOT_LANGUAGE`) is seeded once from
 whatever language the login/register screen was showing when the first admin
 account was created — change it independently any time in **Step 7 → Bot
@@ -385,8 +399,8 @@ important ones for you.
 | `JELLYFIN_API_KEY` | `""` | Jellyfin API key. |
 | `JELLYFIN_SERVER_ID` | `""` | Jellyfin server ID (used for deep links). |
 | `JELLYFIN_CHANNEL_ID` | `""` | Final fallback channel for notifications. |
-| `JELLYFIN_EPISODE_CHANNEL_ID` | `""` | Channel for new-episode notifications. |
-| `JELLYFIN_SEASON_CHANNEL_ID` | `""` | Channel for new-season notifications. |
+| `JELLYFIN_EPISODE_CHANNEL_ID` | `""` | Channel for new-episode notifications from the Jellyfin poller. Applies to all libraries and overrides the library mapping; empty = normal routing. |
+| `JELLYFIN_SEASON_CHANNEL_ID` | `""` | Channel for new-season notifications from the Jellyfin poller. Same rules as above; does not affect Seerr request notifications. |
 | `JELLYFIN_NOTIFICATION_LIBRARIES` | `{}` | Map of Jellyfin library → Discord channel (routing). |
 | `JELLYFIN_NOTIFY_MOVIES` | `"true"` | Notify when a movie is added. |
 | `JELLYFIN_NOTIFY_SERIES` | `"true"` | Notify when a series is added. |
@@ -396,10 +410,9 @@ important ones for you.
 ### Jellyfin poller (newly-added detection)
 | Setting | Default | Meaning |
 |---|---|---|
-| `JELLYFIN_POLL_INTERVAL_SECONDS` | `"120"` | How often to check Jellyfin for new items. `0` disables polling. |
-| `JELLYFIN_AUTO_REFRESH` | `"true"` | Trigger a Jellyfin library scan before each poll (throttled to once/60 s). |
+| `JELLYFIN_POLL_INTERVAL_SECONDS` | `"120"` | How often to check Jellyfin for new items (minimum 30). `0` disables polling. |
 | `JELLYFIN_RECENT_ADDED_DAYS` | `"7"` | Only notify items added within the last N days. `0` disables the filter (power-user; lets a manual scan spam your whole library). |
-| `JELLYFIN_RETRY_DELAY_SECONDS` | `"30"` | Delay before retrying a `MEDIA_AVAILABLE` event. `0` = off. |
+| `JELLYFIN_RETRY_DELAY_SECONDS` | `"30"` | If Jellyfin does not have a title yet when Seerr reports it as available: delay before the first new lookup. It doubles each time (up to 30 minutes) for 6 hours. Then the message gets its *Watch Now* button and moves to the right channel. `0` = off. |
 | `JELLYFIN_POLLER_METADATA_DELAY_SECONDS` | `"60"` | Wait this long for a TMDB ID before notifying. `0` = send immediately. |
 | `JELLYFIN_POLLER_SHOW_BUTTON_WATCH` | `"true"` | Show *Watch Now* button on poller notifications. |
 | `JELLYFIN_POLLER_SHOW_BUTTON_IMDB` | `"true"` | Show *IMDb* button on poller notifications. |
@@ -426,7 +439,6 @@ important ones for you.
 |---|---|---|
 | `NOTIFY_ON_AVAILABLE` | `"true"` | Send a notification when media becomes available. |
 | `APPROVAL_DM_ONLY` | `"true"` | Send approval events only as a DM, not to a public channel. |
-| `PRIVATE_MESSAGE_MODE` | `"false"` | Deprecated / no-op — **all** command replies are now always private (ephemeral, only visible to the user who ran the command). |
 
 ### Seerr status poller
 | Setting | Default | Meaning |
@@ -505,6 +517,7 @@ important ones for you.
 ### Embed appearance
 | Setting | Default | Meaning |
 |---|---|---|
+| `EMBED_SHOW_IMAGES` | `"true"` | Show posters and backdrops in all Discord messages. |
 | `EMBED_SHOW_CONTENT_RATING` | `"true"` | Show age rating (FSK/MPAA). |
 | `CONTENT_RATING_COUNTRY` | `""` | Country code for the age rating (e.g. `US`, `DE`). |
 | `EMBED_SHOW_PROVIDERS` | `"true"` | Show streaming providers (Netflix, Disney+, …). |
@@ -524,7 +537,7 @@ empty by default, which means "use the global default".
 - **`NOTIF_TITLE_<EVENT>`** — override the embed title for one event. Events:
   `MEDIA_PENDING`, `MEDIA_APPROVED`, `MEDIA_AUTO_APPROVED`, `MEDIA_AVAILABLE`,
   `MEDIA_DECLINED`, `MEDIA_FAILED`, `ISSUE_CREATED`, `ISSUE_COMMENT`,
-  `ISSUE_RESOLVED`, `ISSUE_REOPENED`, `TEST`, `DAILY_RANDOM`, `DAILY_RECOMMENDATION`.
+  `ISSUE_RESOLVED`, `ISSUE_REOPENED`, `TEST`, `DAILY_RANDOM`, `DAILY_RECOMMENDATION`, `JELLYFIN_NEW`.
   Empty = use the `BOT_LANGUAGE` default title.
 - **`NOTIF_BUTTONS_<EVENT>`** — comma-separated list of buttons to show for one
   event, chosen from `seerr, watch, letterboxd, imdb`. Empty = use the global
@@ -543,15 +556,15 @@ empty by default, which means "use the global default".
 ### Localization & formatting
 | Setting | Default | Meaning |
 |---|---|---|
-| `LANGUAGE` | `"en"` | Dashboard language (`en` / `de`). Per-browser choice overrides this. |
-| `BOT_LANGUAGE` | `"en"` | Language for Discord messages/embeds. |
+| `LANGUAGE` | `"en"` | Dashboard language (`en`, `de`, `fr`, `es`, `pt_br`, `sv`). Per-browser choice overrides this. |
+| `BOT_LANGUAGE` | `"en"` | Language for Discord messages/embeds, for all users. Same values as `LANGUAGE`. |
 | `DATE_FORMAT` | `"auto"` | Date format; `auto` picks a sensible regional default. |
-| `TIME_FORMAT` | `"auto"` | Time format; `auto` = 24 h for de, 12 h (AM/PM) for en. |
+| `TIME_FORMAT` | `"auto"` | Time format; `auto` = 12 h (AM/PM) for en, 24 h for all other languages. |
 
 ### Widget
 | Setting | Default | Meaning |
 |---|---|---|
-| `WIDGET_API_KEY` | `""` | Protect the status widget with a key. Empty = public. |
+| `WIDGET_API_KEY` | `""` | Key for the status widget. Empty = the widget is disabled. |
 | `WIDGET_ALLOWED_ORIGINS` | `""` | Space-separated list of origins allowed to embed the widget in an iframe. |
 | `WIDGET_ANONYMIZE_STATS` | `"false"` | Show "User 1", "User 2" instead of real names in widget stats. |
 

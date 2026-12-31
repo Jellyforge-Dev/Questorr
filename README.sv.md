@@ -1,11 +1,14 @@
 <div align="center">
-  <img src="./assets/logo-transparent.png" alt="Questorr Logo" width="160"/>
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="./assets/logo-light.png">
+    <img src="./assets/logo-dark.png" alt="Questorr Logo" width="300"/>
+  </picture>
 
   # Questorr
 
   **En självhostad Discord-bot som länkar samman Jellyfin och Seerr — med smarta notiser, automatisk kanalroutning och ett fullständigt webbdashboard.**
 
-  [![Version](https://img.shields.io/badge/version-2.4.5-brightgreen)](https://github.com/Jellyforge-Dev/Questorr/releases)
+  [![Version](https://img.shields.io/badge/version-2.4.6-brightgreen)](https://github.com/Jellyforge-Dev/Questorr/releases)
   [![Docker](https://img.shields.io/badge/Docker-jellyforge%2Fquestorr-blue?logo=docker)](https://hub.docker.com/r/jellyforge/questorr)
   [![License](https://img.shields.io/badge/License-AGPL--3.0-blue)](LICENSE)
   [![Discord](https://img.shields.io/badge/Discord-Gå%20med-5865F2?logo=discord&logoColor=white)](https://discord.gg/rXANrXJqVf)
@@ -52,7 +55,7 @@
 | 🚦 Kvot per användare | Valfri rullande 7-dagarsgräns för förfrågningar per användare, med undantagsroller och obegränsade användare |
 | 🔔 Smarta notiser | Rika Discord-embeds för alla Seerr-händelser (väntande, godkänd, tillgänglig, nekad, misslyckad, ärenden) |
 | 📺 Kanalroutning | Notiser routas automatiskt till rätt kanal baserat på Radarr/Sonarr root-folder |
-| 🔕 Privata händelser | Nya och nekade förfrågningar skickas direkt till den som frågade som DM — inte till den publika kanalen |
+| 🔕 Privata händelser | Nya förfrågningar går till adminkanalen och som DM till den som frågade, nekade endast som DM — aldrig till en bibliotekskanal |
 | ✉️ Privata DM | Användare får en DM när deras begärda innehåll godkänns, nekas eller blir tillgängligt |
 | 🔘 Knapp-toggles | Välj vilka knappar (Visa i Seerr, Titta nu, Letterboxd, IMDb) som visas på notis-embeds |
 | 👤 Användarkoppling | Länka Discord-konton till Seerr-konton så att förfrågningar visas från rätt användare |
@@ -143,7 +146,7 @@ Inställningar för reverse proxy-vidarebefordran: Schema: `http` · Host / vida
 |---|---|
 | `latest` | Senaste stabila version |
 | `dev` | Utvecklingsbygge (kan vara instabilt) |
-| t.ex. `2.4.5` | Specifik fastsatt version — se [Releases](https://github.com/Jellyforge-Dev/Questorr/releases) för alla taggar |
+| t.ex. `2.4.6` | Specifik fastsatt version — se [Releases](https://github.com/Jellyforge-Dev/Questorr/releases) för alla taggar |
 
 ### Manuellt (utveckling)
 
@@ -243,7 +246,7 @@ Använd knappen **Test Buttons** för att skicka en förhandsvisningsnotis till 
 |---|---|---|
 | `WEBHOOK_PORT` | Webbserverport | `8282` |
 | `LOG_LEVEL` | `error` / `warn` / `info` / `verbose` / `debug` | `info` |
-| `TRUST_PROXY` | Sätt till `false` för att inaktivera trust proxy (t.ex. utan reverse proxy) | `true` |
+| `TRUST_PROXY` | Antal reverse proxies framför Questorr. Sätt till `false` utan reverse proxy | `1` |
 
 Alla andra inställningar hanteras via webbdashboardet och sparas i `config/config.json`.
 
@@ -263,7 +266,7 @@ Questorr innehåller följande säkerhetshärdning:
 | Konfigurerbar trust proxy | `TRUST_PROXY=false` inaktiverar proxy-tillit för direkta driftsättningar |
 | Katalogbehörigheter | Konfigurationskataloger skapas med `0o755` istället för `0o777` |
 | Granskningslogg | Åtkomst till webhook-hemlighet och widget-API-nyckel loggas |
-| Beroendeuppdateringar | Alla npm-beroenden uppdaterade, 0 kända sårbarheter |
+| Beroendeuppdateringar | Säkerhetsvarningar för npm-beroenden granskas och åtgärdas med uppdateringar |
 
 ---
 
@@ -323,9 +326,9 @@ Har du en idé? [Skapa en funktionsförfrågan](https://github.com/Jellyforge-De
 ![Rekommendationer](docs/GIFs/Miscellaneous_Recommendation-BotSetup.gif)
 
 > Dagligt slumpval och daglig rekommendation postas automatiskt enligt
-> ett schema du ställer in i steg 7 — den ena visar en slumpmässig titel
-> från ditt befintliga Jellyfin-bibliotek, den andra ett nytt
-> TMDB-förslag.
+> ett schema du ställer in i steg 7. Dagligt slumpval föreslår en titel
+> från TMDB, daglig rekommendation väljer en från ditt befintliga
+> Jellyfin-bibliotek.
 
 </details>
 
@@ -338,9 +341,9 @@ Har du en idé? [Skapa en funktionsförfrågan](https://github.com/Jellyforge-De
 
 ![Discord-konfiguration](docs/GIFs/Discord-BotSetup.gif)
 
-> Questorr laddar automatiskt upp sin egen logotyp som botens
-> Discord-avatar första gången den startar — ingen anledning att ställa
-> in en manuellt om du inte vill ha något annat.
+> Questorr laddar upp sin egen logotyp som botens Discord-avatar en gång: vid första
+> starten och efter en ny logotypdesign (sedan v2.4.6). Den tidigare avataren sparas
+> i mappen `config`. Om du sedan väljer en annan i Discord behålls den.
 
 </details>
 
@@ -384,6 +387,11 @@ Har du en idé? [Skapa en funktionsförfrågan](https://github.com/Jellyforge-De
 > konfigurera enbart det här steget och hoppa över Seerr/Radarr/Sonarr
 > helt** om allt du vill är att Discord ska meddela nytt
 > biblioteksinnehåll, helt utan förfråg-/godkännandeflöde.
+
+> ⚠️ **Questorr läser bara från Jellyfin och startar aldrig biblioteksskanningar**
+> (sedan v2.4.6). Jellyfin måste själv upptäcka nya filer: aktivera
+> realtidsövervakning för biblioteken, schemalägg en skanning eller låt
+> Sonarr/Radarr meddela Jellyfin (*Settings → Connect*).
 
 </details>
 
@@ -435,6 +443,11 @@ Har du en idé? [Skapa en funktionsförfrågan](https://github.com/Jellyforge-De
 docker pull jellyforge/questorr:latest
 docker compose up -d
 ```
+
+> **Uppdaterar du från v2.4.5 eller äldre?** Questorr startar inte längre skanningar
+> av Jellyfin-biblioteket, och din bots avatar ersätts en gång. Om du använder egna
+> kanaler för avsnitt eller säsonger, välj dem igen i steg 4 och spara. Mer
+> information finns i [ändringsloggen](docs/CHANGELOG.md).
 
 ---
 

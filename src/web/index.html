@@ -1,0 +1,1940 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Questorr</title>
+    <script src="theme.js"></script>
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.10.5/font/bootstrap-icons.min.css"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/mdbassit/Coloris@latest/dist/coloris.min.css" />
+    <link rel="icon" href="assets/icon.png" type="image/png" />
+  </head>
+  <body class="auth-mode">
+    <div id="tetris-bg" aria-hidden="true"></div>
+    <div class="content-wrapper">
+      <nav class="navbar">
+        <div class="container">
+          <a href="/" class="navbar-brand">
+            <img src="/assets/icon.png" alt="Questorr" class="logo" />
+            <span class="brand-name" aria-hidden="true">Questorr</span>
+            <span id="dummy-mode-badge" style="display:none; margin-left: 0.75rem; padding: 0.35rem 0.75rem; background: #f38ba8; color: white; border-radius: 6px; font-size: 0.75rem; font-weight: bold; white-space: nowrap;">DUMMY MODE</span>
+          </a>
+          <ul class="nav-links">
+            <li>
+              <a href="#" class="about-link" data-target="about">
+                <i class="bi bi-info-circle-fill nav-icon" aria-hidden="true"></i>
+                <span data-i18n="navigation.about">About</span>
+              </a>
+            </li>
+            <li>
+              <a
+                href="https://github.com/Jellyforge-Dev/Questorr"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <i class="bi bi-github nav-icon" aria-hidden="true"></i>
+                <span>GitHub</span>
+              </a>
+            </li>
+            <li>
+              <a
+                href="https://discord.gg/rXANrXJqVf"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <i class="bi bi-discord nav-icon" aria-hidden="true"></i>
+                <span>Discord</span>
+              </a>
+            </li>
+            <li id="mobile-save-li" class="mobile-save-nav-item mobile-save-hidden">
+              <button type="submit" form="config-form" class="mobile-save-nav-btn" title="Save Settings" data-i18n="config.save_button" data-i18n-attr="title">
+                <i class="material-icons">save</i>
+              </button>
+            </li>
+            <li>
+              <button type="button" id="theme-toggle" class="theme-toggle" aria-label="Toggle theme" data-i18n="ui.theme_toggle_aria" data-i18n-attr="aria-label">
+                <i class="bi bi-sun nav-icon" aria-hidden="true"></i>
+              </button>
+            </li>
+            <li>
+              <a href="#" id="logout-btn" class="hidden">
+                <i class="bi bi-box-arrow-right nav-icon" aria-hidden="true"></i>
+                <span data-i18n="navigation.logout">Logout</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+      </nav>
+
+      <!-- Shared Hero Section -->
+      <header id="main-hero" class="hero full-screen no-animate">
+        <div class="container">
+          <div class="hero-aurora"></div>
+          <!-- Hide Header Button -->
+          <button id="hide-header-btn" class="hide-header-btn" title="Hide header" data-i18n="ui.hide_header" data-i18n-attr="title">
+            <i class="bi bi-chevron-up"></i>
+          </button>
+          <div class="page-content">
+            <div class="hero-content">
+              <!-- Auth Text -->
+              <div id="hero-text-auth" style="display:flex;flex-direction:column;align-items:center;">
+                <h1 class="auth-logo">
+                  <img src="/assets/logo-dark.png" alt="Questorr" class="logo-for-dark" loading="lazy" />
+                  <img src="/assets/logo-light.png" alt="Questorr" class="logo-for-light" loading="lazy" />
+                </h1>
+                <p class="hero-subtitle" data-i18n="dashboard.login_subtitle">Secure, self-hosted bridge for your media server.</p>
+              </div>
+
+              <!-- Dashboard Text -->
+              <div id="hero-text-dashboard" style="display: none;">
+              </div>
+              
+              <!-- Auth Forms Container -->
+              <div id="auth-container-wrapper" class="auth-container">
+                <!-- Language Selection (shown during auth) -->
+                <div class="language-selector-auth" style="margin-bottom: 1.5rem; text-align: center;">
+                  <label for="auth-language" data-i18n="auth.choose_language" style="display: block; margin-bottom: 0.5rem; font-size: 0.9rem; color: var(--subtext0);">Choose your language</label>
+                  <select id="auth-language" style="width: 100%; max-width: 200px; background-color: var(--surface0); border: 1px solid var(--surface1); color: var(--text); padding: 0.5rem; border-radius: 8px; font-size: 0.9rem;">
+                    <!-- Languages will be populated dynamically -->
+                  </select>
+                </div>
+                
+                <!-- Login Form -->
+                <form id="login-form" class="auth-form">
+                  <div class="form-group">
+                    <label for="login-username" data-i18n="common.username">Username</label>
+                    <input type="text" id="login-username" required placeholder="Enter your username" data-i18n="auth.enter_username">
+                  </div>
+                  <div class="form-group">
+                    <label for="login-password" data-i18n="common.password">Password</label>
+                    <input type="password" id="login-password" required placeholder="Enter your password" data-i18n="auth.enter_password">
+                  </div>
+                  <button type="submit" class="btn btn-primary" style="width: 100%; margin: 0;" data-i18n="auth.login">Login</button>
+                  <p class="auth-switch">
+                    <span data-i18n="auth.no_account">Don't have an account?</span> <a href="#" id="show-register" data-i18n="auth.register">Register</a>
+                  </p>
+                </form>
+
+                <!-- Register Form -->
+                <form id="register-form" class="auth-form" style="display: none;">
+                  <div class="form-group">
+                    <label for="register-username" data-i18n="auth.choose_username">Choose Username</label>
+                    <input type="text" id="register-username" required placeholder="Choose a username" data-i18n="auth.choose_username_placeholder">
+                  </div>
+                  <div class="form-group">
+                    <label for="register-password" data-i18n="auth.choose_password">Choose Password</label>
+                    <input type="password" id="register-password" required placeholder="Choose a secure password" data-i18n="auth.choose_password_placeholder">
+                  </div>
+                  <button type="submit" class="btn btn-primary" style="width: 100%; margin: 0;" data-i18n="auth.create_account">Create Account</button>
+                  <p class="auth-switch">
+                    <span data-i18n="auth.have_account">Already have an account?</span> <a href="#" id="show-login" data-i18n="auth.login">Login</a>
+                  </p>
+                </form>
+                <div id="auth-error" class="auth-error"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Show Header Button (outside hero, hidden by default) -->
+      <button id="show-header-btn" class="show-header-btn" title="Show header" style="display: none;" data-i18n="ui.show_header" data-i18n-attr="title">
+        <i class="bi bi-chevron-down"></i>
+      </button>
+
+      <!-- Dashboard Content (Initially Hidden) -->
+      <main id="dashboard-content" class="page-content" style="flex-grow: 1; display: none;">
+        <section id="setup" class="setup-section">
+          <div class="container">
+            <div
+              class="dashboard-header"
+            >
+              <h2
+                class="dashboard-title"
+                id="dashboard-title"
+                data-i18n="config.title"
+              >
+                Configuration
+              </h2>
+              <button type="button" id="bot-control-btn" class="btn btn-status btn-danger">
+                <i class="bi bi-play-fill"></i>
+                <span id="bot-control-text" data-i18n="config.start_bot">Start Bot</span>
+              </button>
+            </div>
+
+            <!-- Health Check Status Bar -->
+            <div id="health-check-bar" class="health-check-bar" style="display: none; margin-bottom: 1rem; padding: 0.75rem 1rem; background: var(--surface0); border-radius: 8px; border: 1px solid var(--surface1);">
+              <div style="display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap; font-size: 0.9rem;">
+                <span style="font-weight: 600; color: var(--text);" data-i18n="config.health_title">System Status</span>
+                <span id="health-discord" class="health-item"><i class="bi bi-circle-fill" style="font-size: 0.5rem;"></i> Discord</span>
+                <span id="health-seerr" class="health-item"><i class="bi bi-circle-fill" style="font-size: 0.5rem;"></i> Seerr</span>
+                <span id="health-jellyfin" class="health-item"><i class="bi bi-circle-fill" style="font-size: 0.5rem;"></i> Jellyfin</span>
+
+                <span id="health-uptime" style="color: var(--subtext0); margin-left: auto;"></span>
+              </div>
+            </div>
+
+            <div class="dashboard-layout">
+              <div class="dashboard-sidebar">
+                <nav class="dashboard-nav">
+                  <a href="#" class="nav-item active" data-target="discord" data-i18n="config.nav_discord">1. Discord</a>
+                  <a href="#" class="nav-item" data-target="seerr" data-i18n="config.nav_seerr">2. Seerr</a>
+                  <a href="#" class="nav-item" data-target="media" data-i18n="config.nav_media">3. Mediendatenbanken</a>
+                  <a href="#" class="nav-item" data-target="jellyfin" data-i18n="config.nav_jellyfin">4. Jellyfin Verbindung</a>
+                  <a href="#" class="nav-item" data-target="mappings" data-i18n="config.nav_mappings">5. Benutzer-Zuordnung</a>
+                  <a href="#" class="nav-item" data-target="roles" data-i18n="config.nav_roles">6. Rollen-Berechtigungen</a>
+                  <a href="#" class="nav-item" data-target="misc" data-i18n="config.nav_misc">7. Verschiedenes</a>
+                  <a href="#" class="nav-item" data-target="stats" data-i18n="config.nav_stats">8. Statistics</a>
+                  <button type="submit" form="config-form" class="btn btn-primary" data-i18n="config.save_button">Einstellungen speichern</button>
+                </nav>
+              </div>
+
+
+              <div class="dashboard-content">
+                <form id="config-form">
+                  <!-- Discord Pane -->
+                  <div id="config-pane-discord" class="config-pane active">
+                    <fieldset>
+                      <legend data-i18n="config.discord_section">Discord Settings</legend>
+                      
+                      <!-- Discord Bot Setup Instructions -->
+                      <div class="setup-instructions-box">
+                        <p class="setup-instructions-intro" data-i18n="config.discord_instructions_intro">
+                          Erstelle eine Discord-Anwendung für den Bot. Rufe das <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer">Discord Developer Portal</a> auf und melde dich an. Erstelle eine neue Anwendung und:
+                        </p>
+                        <ol class="setup-instructions-list">
+                          <li data-i18n="config.discord_instructions_1">
+                            Go to <strong>"Bot"</strong> in the sidebar, click <strong>"Reset Token"</strong> to get a token, and scroll down to <strong>"Privileged Gateway Intents"</strong> to enable <code>SERVER MEMBERS INTENT</code> (required for user mappings)
+                          </li>
+                          <li data-i18n="config.discord_instructions_2">
+                            Go to <strong>"OAuth2"</strong> and copy the <strong>Client ID</strong>
+                          </li>
+                          <li data-i18n="config.discord_instructions_3">
+                            Paste the <strong>Bot Token</strong> and <strong>Client ID</strong> into the two fields below
+                          </li>
+                          <li data-i18n="config.discord_instructions_4">
+                            Click <strong>"Bot zum Server einladen"</strong> below — Questorr baut den Einladungslink automatisch mit den richtigen Berechtigungen, kein manuelles Zusammenklicken im OAuth2 URL Generator mehr nötig
+                          </li>
+                          <li data-i18n="config.discord_instructions_5">
+                            Come back, <strong>save your settings</strong>, <strong>start the bot</strong>, then select your server and channel from the dropdowns
+                          </li>
+                        </ol>
+                        <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="margin-top:0.5rem;display:inline-flex;align-items:center;gap:0.5rem;">
+                          <i class="bi bi-box-arrow-up-right"></i> <span data-i18n="config.open_dev_portal">Discord Developer Portal öffnen</span>
+                        </a>
+                      </div>
+
+                      <div class="form-group">
+                        <label for="DISCORD_TOKEN" data-i18n="config.discord_token">Discord Bot Token</label>
+                        <input
+                          type="password"
+                          id="DISCORD_TOKEN"
+                          name="DISCORD_TOKEN"
+                          placeholder="MTQyNTkwNT**********************GHh1xM..."
+                        />
+                        <div class="form-text" data-i18n="config.discord_token_help">
+                          Der geheime Token deines Bots aus dem <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer">Discord Developer Portal</a> → Bot → Token zurücksetzen
+                        </div>
+                      </div>
+                      <div class="form-group">
+                        <label for="BOT_ID" data-i18n="config.bot_id">Bot Client ID</label>
+                        <input
+                          type="text"
+                          id="BOT_ID"
+                          name="BOT_ID"
+                          placeholder="1455304670023657132"
+                        />
+                        <div class="form-text" data-i18n="config.bot_id_help">
+                          Die Anwendungs-Client-ID aus dem <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer">Discord Developer Portal</a> → OAuth2 → Client ID
+                        </div>
+                      </div>
+
+                      <!-- Invite Bot + Bot Settings deep-links (shown once a Client ID is entered) -->
+                      <div class="form-group" id="discord-invite-block" style="display:none;">
+                        <div class="setup-instructions-box" style="background: rgba(166, 227, 161, 0.08); border-left: 4px solid var(--green);">
+                          <p style="margin:0 0 0.5rem 0; font-weight:600; display:flex; align-items:center; gap:0.5rem;">
+                            <i class="bi bi-rocket-takeoff-fill"></i>
+                            <span data-i18n="config.invite_bot_title">Bot einladen</span>
+                          </p>
+                          <p class="form-text" style="margin-bottom:0.75rem;" data-i18n="config.invite_bot_desc">
+                            Dieser Link wird automatisch aus deiner Client ID oben gebaut — mit genau den Berechtigungen, die Questorr braucht (Nachrichten senden, Links einbetten, Nachrichten anpinnen). Kein manuelles Zusammenklicken im OAuth2 URL Generator nötig.
+                          </p>
+                          <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
+                            <a id="discord-invite-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="display:inline-flex;align-items:center;gap:0.5rem;">
+                              <i class="bi bi-discord"></i> <span data-i18n="config.invite_bot_button">Bot zum Server einladen</span>
+                            </a>
+                            <a id="discord-bot-settings-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="display:inline-flex;align-items:center;gap:0.5rem;">
+                              <i class="bi bi-gear-fill"></i> <span data-i18n="config.bot_settings_button">Bot-Einstellungen öffnen</span>
+                            </a>
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- Disallowed-intents error box (shown by script.js when bot start fails because Server Members Intent isn't enabled) -->
+                      <div class="form-group" id="discord-intent-error-box" style="display:none;">
+                        <div class="setup-instructions-box" style="background: rgba(243, 139, 168, 0.1); border-left: 4px solid var(--red);">
+                          <p style="margin:0 0 0.5rem 0; font-weight:600; color: var(--red); display:flex; align-items:center; gap:0.5rem;">
+                            <i class="bi bi-exclamation-triangle-fill"></i>
+                            <span data-i18n="config.intent_error_title">Bot konnte nicht starten: eine Berechtigung fehlt</span>
+                          </p>
+                          <p class="form-text" style="margin-bottom:0.75rem;" data-i18n="config.intent_error_desc">
+                            Discord hat die Verbindung abgelehnt, weil "Server Members Intent" für diesen Bot noch nicht aktiviert ist. Das ist ein einmaliger Schalter im Developer Portal unter Bot → Privileged Gateway Intents.
+                          </p>
+                          <a id="discord-intent-error-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="display:inline-flex;align-items:center;gap:0.5rem;">
+                            <i class="bi bi-box-arrow-up-right"></i> <span data-i18n="config.bot_settings_button">Bot-Einstellungen öffnen</span>
+                          </a>
+                        </div>
+                      </div>
+
+                      <!-- Important Note Box -->
+                      <div class="setup-instructions-box" style="background: linear-gradient(135deg, rgba(203, 166, 247, 0.1) 0%, rgba(137, 180, 250, 0.1) 100%); border-left: 4px solid var(--mauve); margin: 1.5rem 0;">
+                        <p style="margin: 0; font-weight: 600; color: var(--mauve); display: flex; align-items: center; gap: 0.5rem;">
+                          <i class="bi bi-info-circle-fill"></i>
+                          <span data-i18n="config.next_steps_title">Next Steps</span>
+                        </p>
+                        <ol style="margin: 0.75rem 0 0 0; padding-left: 1.5rem; line-height: 1.8;">
+                          <li data-i18n="config.next_step_1">Click the <strong>Save Settings</strong> button at the bottom of the sidebar</li>
+                          <li data-i18n="config.next_step_2">Click the <strong>Start Bot</strong> button at the top of the page</li>
+                          <li data-i18n="config.next_step_3">Once the bot is running, the dropdowns will automatically populate with your servers and channels</li>
+                        </ol>
+                      </div>
+
+                      <div class="form-group">
+                        <label for="GUILD_ID" data-i18n="config.discord_server">Discord Server</label>
+                        <select 
+                          id="GUILD_ID" 
+                          name="GUILD_ID"
+                          style="width: 100%; background-color: var(--background); border: 1px solid var(--surface1); color: var(--text); padding: 0.75rem; border-radius: 8px; font-size: 1rem;">
+                          <option value="" data-i18n="config.loading_servers">Loading servers...</option>
+                        </select>
+                        <div class="form-text" data-i18n="config.discord_server_help">
+                          Select the Discord server where the bot will operate. Make sure you have already added the bot to your server.st.
+                        </div>
+                      </div>
+
+                      <div class="form-group">
+                        <label for="JELLYFIN_CHANNEL_ID" data-i18n="config.default_channel">Default Notification Channel</label>
+                        <select
+                          id="JELLYFIN_CHANNEL_ID"
+                          name="JELLYFIN_CHANNEL_ID"
+                          style="width: 100%; background-color: var(--background); border: 1px solid var(--surface1); color: var(--text); padding: 0.75rem; border-radius: 8px; font-size: 1rem;">
+                          <option value="" data-i18n="config.select_server_first">Select a server first...</option>
+                        </select>
+                        <div class="form-text" data-i18n="config.default_channel_help">
+                          Default Discord channel for notifications. Can be overridden per library in Step 4. Choose a server above first.
+                        </div>
+                      </div>
+
+                      <!-- Post Help Wizard Section -->
+                      <div class="form-group" style="margin-top: 2rem; padding: 1rem; background-color: var(--surface0); border-radius: 8px; border-left: 4px solid var(--green);">
+                        <label style="font-size: 1.1rem; font-weight: 700; color: var(--green); margin-bottom: 0.5rem; display: block;">
+                          <i class="bi bi-pin-angle-fill"></i> <span data-i18n="config.post_help_title">Post Help Wizard to Channel</span>
+                        </label>
+                        <div class="form-text" style="margin-bottom: 1rem;" data-i18n="config.post_help_desc">
+                          Post the /help wizard (embed + quick-action buttons) to a Discord channel so all users can access it without typing /help.
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0.75rem;">
+                          <label style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.post_help_channel">Channel</label>
+                          <select
+                            id="POST_HELP_CHANNEL_ID"
+                            name="POST_HELP_CHANNEL_ID"
+                            class="form-select channel-select"
+                            data-channel-select="true"
+                            style="width: 100%; background-color: var(--background); border: 1px solid var(--surface1); color: var(--text); padding: 0.75rem; border-radius: 8px; font-size: 1rem; box-sizing: border-box;">
+                            <option value="" data-i18n="config.select_channel">— Kanal auswählen —</option>
+                          </select>
+                        </div>
+                        <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; margin-bottom: 1rem;">
+                          <input type="checkbox" id="post-help-pin" />
+                          <span data-i18n="config.post_help_pin">Pin message after posting</span>
+                        </label>
+                        <div>
+                          <button type="button" id="post-help-btn" class="btn btn-secondary" style="padding: 0.75rem 1rem; display: inline-flex; align-items: center; gap: 0.5rem;">
+                            <i class="bi bi-pin-angle-fill"></i> <span data-i18n="config.post_help_btn">Post Help Wizard</span>
+                          </button>
+                          <span id="post-help-status" style="margin-left: 1rem; font-size: 0.9rem;"></span>
+                        </div>
+                      </div>
+
+                    </fieldset>
+                  </div>
+
+                  <!-- Seerr Pane -->
+                  <div id="config-pane-seerr" class="config-pane">
+                    <fieldset>
+                      <legend data-i18n="config.seerr_section">Seerr Settings</legend>
+                      <div class="form-group">
+                        <label for="SEERR_URL" data-i18n="config.seerr_url">Seerr URL</label>
+                        <input
+                          type="text"
+                          id="SEERR_URL"
+                          name="SEERR_URL"
+                          placeholder="http://localhost:5055"
+                        />
+                        <div class="form-text" data-i18n="config.seerr_url_help">
+                          Die vollständige URL deiner Seerr-Instanz.
+                        </div>
+                      </div>
+                      <div class="form-group">
+                        <label for="SEERR_API_KEY" data-i18n="config.seerr_api_key"
+                          >Seerr API-Schlüssel</label
+                        >
+                        <input
+                          type="password"
+                          id="SEERR_API_KEY"
+                          name="SEERR_API_KEY"
+                          placeholder="MTc2MjA6************************PljQTg6YpQ5Yzg2Nw=="
+                        />
+                        <div class="form-text" data-i18n="config.seerr_api_key_help">
+                          Deinen API-Schlüssel findest du in den Seerr-Einstellungen
+                        </div>
+                      </div>
+                      <div class="form-group">
+                        <button type="button" id="test-seerr-btn" class="btn btn-secondary" style="padding: 0.5rem 1rem;" data-i18n="config.test_connection">Test Connection</button>
+                        <span
+                          id="test-seerr-status"
+                          style="margin-left: 1rem;"
+                        ></span>
+                      </div>
+
+                      <!-- Default Quality Profiles Section -->
+                      <div class="form-group" style="margin-top: 2rem;">
+                        <label style="font-size: 1.1rem; font-weight: 700; color: var(--mauve);">
+                          <strong data-i18n="config.default_quality_profiles">Default Quality Profiles (Optional)</strong>
+                        </label>
+                        <div class="form-text" style="margin-bottom: 1rem;" data-i18n="config.default_quality_profiles_help">
+                          Legt Standard-Qualitätsprofile und Server für Medienanfragen fest. Diese werden verwendet wenn User kein Profil über den <code>/request</code> Befehl angeben.
+                        </div>
+                        
+                        <div class="form-group">
+                          <button type="button" id="load-seerr-options-btn" class="btn btn-secondary" style="padding: 0.5rem 1rem; margin: 0;" data-i18n="config.load_profiles_servers">
+                            Profile & Server laden
+                          </button>
+                          <span id="load-seerr-options-status" style="margin-left: 1rem;"></span>
+                        </div>
+
+                        <div class="quality-profiles-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-top: 1rem;">
+                          <!-- Default Movie Quality Profile -->
+                          <div class="form-group">
+                            <label for="DEFAULT_QUALITY_PROFILE_MOVIE" style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.default_movie_quality">🎬 Standard Film-Qualität</label>
+                            <select id="DEFAULT_QUALITY_PROFILE_MOVIE" name="DEFAULT_QUALITY_PROFILE_MOVIE" style="width: 100%; background-color: #1e1e2e; border: 1px solid var(--surface1); color: var(--text); padding: 0.75rem; border-radius: 8px; font-size: 1rem;">
+                              <option value="" data-i18n="config.use_seerr_default">Seerr-Standard</option>
+                            </select>
+                            <div class="form-text" style="margin-top: 0.25rem;" data-i18n="config.default_movie_quality_help">
+                              Quality profile for movie requests (Radarr)
+                            </div>
+                          </div>
+
+                          <!-- Default TV Quality Profile -->
+                          <div class="form-group">
+                            <label for="DEFAULT_QUALITY_PROFILE_TV" style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.default_tv_quality">📺 Standard Serien-Qualität</label>
+                            <select id="DEFAULT_QUALITY_PROFILE_TV" name="DEFAULT_QUALITY_PROFILE_TV" style="width: 100%; background-color: #1e1e2e; border: 1px solid var(--surface1); color: var(--text); padding: 0.75rem; border-radius: 8px; font-size: 1rem;">
+                              <option value="" data-i18n="config.use_seerr_default">Seerr-Standard</option>
+                            </select>
+                            <div class="form-text" style="margin-top: 0.25rem;" data-i18n="config.default_tv_quality_help">
+                              Quality profile for TV show requests (Sonarr)
+                            </div>
+                          </div>
+
+                          <!-- Default Movie Server -->
+                          <div class="form-group">
+                            <label for="DEFAULT_SERVER_MOVIE" style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.default_movie_server">🎬 Standard Film-Server</label>
+                            <select id="DEFAULT_SERVER_MOVIE" name="DEFAULT_SERVER_MOVIE" style="width: 100%; background-color: #1e1e2e; border: 1px solid var(--surface1); color: var(--text); padding: 0.75rem; border-radius: 8px; font-size: 1rem;">
+                              <option value="" data-i18n="config.use_seerr_default">Seerr-Standard</option>
+                            </select>
+                            <div class="form-text" style="margin-top: 0.25rem;" data-i18n="config.default_movie_server_help">
+                              Radarr server for movie requests
+                            </div>
+                          </div>
+
+                          <!-- Default TV Server -->
+                          <div class="form-group">
+                            <label for="DEFAULT_SERVER_TV" style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.default_tv_server">📺 Standard Serien-Server</label>
+                            <select id="DEFAULT_SERVER_TV" name="DEFAULT_SERVER_TV" style="width: 100%; background-color: #1e1e2e; border: 1px solid var(--surface1); color: var(--text); padding: 0.75rem; border-radius: 8px; font-size: 1rem;">
+                              <option value="" data-i18n="config.use_seerr_default">Seerr-Standard</option>
+                            </select>
+                            <div class="form-text" style="margin-top: 0.25rem;" data-i18n="config.default_tv_server_help">
+                              Sonarr server for TV show requests
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- ── Seerr Webhook URL ─────────────────────────────── -->
+                      <div id="seerr-webhook-section" class="webhook-box" style="margin-top: 2rem; border: 1px solid var(--mauve); border-radius: 8px; padding: 1.25rem;">
+                        <h3 style="margin: 0 0 0.75rem 0; color: var(--mauve); font-size: 1rem; font-weight: 700;" data-i18n="config.seerr_webhook_box_title">🔔 Seerr Webhook URL</h3>
+                        <p style="margin: 0 0 0.75rem 0; font-size: 0.9rem;" data-i18n="config.seerr_webhook_box_desc">Go to Seerr → Settings → Notifications → Webhook and enter this URL:</p>
+                        <div class="webhook-url-row" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                          <code id="seerr-webhook-url" style="flex: 1; padding: 0.5rem 0.75rem; background: var(--surface0); border-radius: 6px; font-size: 0.9rem; min-width: 200px;"></code>
+                          <button type="button" id="copy-seerr-webhook-btn" class="btn btn-secondary" style="white-space: nowrap;" data-i18n="config.seerr_webhook_copy">Copy URL</button>
+                        </div>
+                        <p style="margin: 0.6rem 0 0 0; font-size: 0.82rem; color: var(--subtext0);" data-i18n="config.seerr_webhook_replace">Replace <code>localhost</code> with your server IP if using Docker.</p>
+						
+						<!-- Webhook secret as custom header (not in URL) -->
+						<p style="margin: 0.75rem 0 0.4rem 0; font-size: 0.9rem;" data-i18n="config.seerr_webhook_header_desc">In Seerr, also add an authorization header to authenticate the webhook:</p>
+						<div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.4rem;">
+							<code style="padding: 0.4rem 0.75rem; background: var(--surface0); border-radius: 6px; font-size: 0.9rem; color: var(--subtext1); white-space: nowrap;">Authorization</code>
+							<span style="font-size: 0.85rem; color: var(--subtext0);">→</span>
+							<code id="seerr-webhook-secret-display" style="flex: 1; padding: 0.4rem 0.75rem; background: var(--surface0); border-radius: 6px; font-size: 0.9rem; min-width: 120px;">–</code>
+							<button type="button" id="copy-seerr-webhook-secret-btn" class="btn btn-secondary" style="white-space: nowrap;" data-i18n="config.seerr_webhook_copy_secret">Copy Secret</button>
+						</div>
+						<div style="margin-top: 0.6rem; padding: 0.6rem 0.85rem; background: rgba(243, 139, 168, 0.10); border-left: 3px solid var(--red); border-radius: 4px; font-size: 0.85rem;" data-i18n="config.seerr_webhook_warning">
+							⚠️ <strong>Important:</strong> Paste the secret into Seerr's <strong>"Authorization Header"</strong> field — <em>not</em> into the URL. Without the correct secret, all webhook events are rejected with HTTP 401 and you will not receive DM or channel notifications.
+						</div>
+						<div style="margin-top: 0.6rem; padding: 0.6rem 0.85rem; background: rgba(137, 180, 250, 0.10); border-left: 3px solid var(--blue); border-radius: 4px; font-size: 0.85rem;" data-i18n="config.seerr_webhook_notif_types_hint">
+							ℹ️ <strong>Tipp:</strong> Aktiviere in Seerr unter <em>Settings → Notifications → Webhook → Notification Types</em> mindestens <strong>Request Pending Approval</strong>, <strong>Request Approved</strong>, <strong>Request Auto-Approved</strong>, <strong>Request Declined</strong>, <strong>Request Available</strong> und <strong>Request Failed</strong> — sonst bekommen User keine Status-DMs, wenn ein Admin Anfragen direkt in der Seerr-UI genehmigt.
+						</div>
+                        <div style="margin-top: 0.75rem; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                          <button type="button" id="test-seerr-webhook-btn" class="btn btn-secondary" style="display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.9rem; font-size: 0.9rem;" data-i18n="config.test_seerr_webhook_title" data-i18n-attr="title" title="Sends a test notification straight to Discord (bypasses the auth check)">
+                            <i class="bi bi-send"></i> <span data-i18n="config.test_seerr_webhook">Discord-Test</span>
+                          </button>
+                          <button type="button" id="test-seerr-roundtrip-btn" class="btn btn-secondary" style="display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.9rem; font-size: 0.9rem;" title="Triggert Seerr, einen Webhook an Questorr zu senden — testet die volle Kette inkl. Authorization-Header" data-i18n="config.test_seerr_roundtrip_title" data-i18n-attr="title">
+                            <i class="bi bi-arrow-left-right"></i> <span data-i18n="config.test_seerr_roundtrip">Round-Trip Test</span>
+                          </button>
+                          <span id="test-seerr-webhook-status" style="font-size: 0.9rem;"></span>
+                          <div id="seerr-webhook-status-badge" style="display: none; align-items: center; gap: 0.4rem; padding: 0.3rem 0.7rem; border-radius: 999px; font-size: 0.82rem; margin-left: auto;" title=""></div>
+                        </div>
+                      </div>
+
+                      <!-- ── Seerr Benachrichtigungskanäle ───────────────────── -->
+                      <div class="form-group" style="margin-top: 2rem;">
+                        <label style="font-size: 1.1rem; font-weight: 700; color: var(--mauve); margin-bottom: 0.5rem; display: block;" data-i18n="config.seerr_channels_title">Seerr Notification Channels</label>
+                        <div class="form-text" style="margin-bottom: 1.25rem;" data-i18n="config.seerr_channels_desc">Configure which Discord channels receive Seerr event notifications.</div>
+
+                        <div class="seerr-channels-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem;">
+                          <div class="form-group">
+                            <label for="SEERR_CHANNEL_ID" style="font-weight: 600; display: block; margin-bottom: 0.4rem;">
+                              <span data-i18n="config.seerr_default_channel">Standard Seerr-Kanal</span>
+                              <div style="font-size: 0.82rem; color: var(--subtext0); font-weight: 400; margin-top: 0.15rem;" data-i18n="config.seerr_default_channel_desc">Receives: Approved, Available, Declined, Failed, Issues</div>
+                            </label>
+                            <select id="SEERR_CHANNEL_ID" name="SEERR_CHANNEL_ID" class="form-select channel-select" data-channel-select="true">
+                              <option value="" data-i18n="config.select_channel">— Kanal auswählen —</option>
+                            </select>
+                          </div>
+
+                          <div class="form-group">
+                            <label for="SEERR_ADMIN_CHANNEL_ID" style="font-weight: 600; display: block; margin-bottom: 0.4rem;">
+                              <span data-i18n="config.seerr_admin_channel">Admin-Kanal</span>
+                              <div style="font-size: 0.82rem; color: var(--subtext0); font-weight: 400; margin-top: 0.15rem;" data-i18n="config.seerr_admin_channel_desc">Receives: Pending approval, Download failed</div>
+                            </label>
+                            <select id="SEERR_ADMIN_CHANNEL_ID" name="SEERR_ADMIN_CHANNEL_ID" class="form-select channel-select" data-channel-select="true">
+                              <option value="" data-i18n="config.seerr_admin_channel_same">— Wie Standard Seerr-Kanal —</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        <!-- Root Folder → Kanal Zuordnung -->
+                        <div style="margin-top: 1.75rem;">
+                          <label style="font-weight: 600; color: var(--text); display: block; margin-bottom: 0.25rem;" data-i18n="config.seerr_root_folder_title">Root Folder → Channel Mapping</label>
+                          <div style="font-size: 0.82rem; color: var(--subtext0); margin-bottom: 0.75rem;">
+                            <span data-i18n="config.seerr_root_folder_desc">Route notifications to the correct Discord channel based on Radarr/Sonarr root folder.</span>
+                            <br><small style="color: var(--subtext0);" data-i18n="config.seerr_root_folder_hint">⚠️ Click "Load Root Folders" first before adding a mapping.</small>
+                            <br><small style="color: var(--teal);" data-i18n="config.seerr_root_folder_optional">💡 Optional: If you only have one root folder per media type, you can skip this and use the Jellyfin Library → Channel mapping in Step 4 instead.</small>
+                          </div>
+
+                          <!-- Load Root Folders Button -->
+                          <div style="margin-bottom: 0.75rem; display: flex; align-items: center; gap: 0.75rem;">
+                            <button type="button" id="load-root-folders-btn" class="btn btn-secondary" style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.5rem 1rem; font-size: 0.9rem;">
+                              <i class="bi bi-folder2-open"></i> <span data-i18n="config.seerr_root_folder_load">Load Root Folders</span>
+                            </button>
+                            <span id="load-root-folders-status" style="font-size: 0.85rem; color: var(--subtext0);"></span>
+                          </div>
+
+                          <div id="root-folder-mappings" style="display: flex; flex-direction: column; gap: 0.6rem;">
+                            <!-- Rows added dynamically -->
+                          </div>
+                          <button type="button" id="add-root-folder-btn" class="btn btn-secondary" style="margin-top: 0.75rem; display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.4rem 0.9rem; font-size: 0.9rem;">
+                            <i class="bi bi-plus-circle"></i> <span data-i18n="config.seerr_root_folder_add">Add Mapping</span>
+                          </button>
+                          <input type="hidden" id="SEERR_ROOT_FOLDER_CHANNELS" name="SEERR_ROOT_FOLDER_CHANNELS" value="{}" />
+                        </div>
+                      </div>
+
+                    </fieldset>
+                  </div>
+
+                  <!-- Media Databases Pane -->
+                  <div id="config-pane-media" class="config-pane">
+                    <fieldset>
+                      <legend data-i18n="config.media_section">Mediendatenbanken</legend>
+                      <div class="form-group">
+                        <label for="TMDB_API_KEY" data-i18n="config.tmdb_api_key">TMDB API Key</label>
+                        <input
+                          type="text"
+                          id="TMDB_API_KEY"
+                          name="TMDB_API_KEY"
+                          placeholder="your-tmdb-api-key"
+                        />
+                        <div class="form-text" data-i18n="config.tmdb_api_key_help">
+                          A 
+                          <a
+                            href="https://www.themoviedb.org/settings/api"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            >TMDB API-Schlüssel</a
+                          >
+                          Required for searching and fetching details. Found in the
+                          <a
+                            href="https://www.themoviedb.org/settings/api"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            >API settings of your TMDB account</a
+                          >
+                          nachdem du dich angemeldet hast.
+                        </div>
+                      </div>
+                      <div class="form-group">
+                        <label for="OMDB_API_KEY" data-i18n="config.omdb_api_key"
+                          >OMDb API Key (Optional)</label
+                        >
+                        <input
+                          type="text"
+                          id="OMDB_API_KEY"
+                          name="OMDB_API_KEY"
+                          placeholder="your-omdb-api-key"
+                        />
+                        <div class="form-text" data-i18n="config.omdb_api_key_help">
+                          Optional, but recommended for richer data. Create one on the
+                          <a
+                            href="https://www.omdbapi.com/apikey.aspx"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            >API Key page of OMDb</a
+                          >.
+                        </div>
+                      </div>
+                    </fieldset>
+                  </div>
+
+                  <!-- Jellyfin Notifications Pane -->
+                  <div id="config-pane-jellyfin" class="config-pane">
+                    <fieldset>
+                      <legend data-i18n="config.jellyfin_section">Jellyfin Connection</legend>
+
+                      <!-- Jellyfin Connection Settings -->
+                      <div class="form-group">
+                        <label for="JELLYFIN_BASE_URL" data-i18n="config.jellyfin_url">Jellyfin URL</label>
+                        <div style="display: flex; gap: 0.5rem; align-items: center;">
+                          <input
+                            type="url"
+                            id="JELLYFIN_BASE_URL"
+                            name="JELLYFIN_BASE_URL"
+                            placeholder="http://192.168.1.100:8096"
+                            style="flex:1; padding:0.75rem; border-radius:8px; border:1px solid var(--surface1); background:var(--surface0); color:var(--text); font-size:1rem;"
+                          />
+                          <button type="button" id="test-jellyfin-btn" class="btn btn-secondary" style="padding: 0.5rem 1rem;" data-i18n="config.test_endpoint">Test</button>
+                        </div>
+                        <div id="test-jellyfin-status" style="margin-top: 0.5rem; font-size: 0.9rem;"></div>
+                        <div class="form-text" data-i18n="config.jellyfin_url_help">
+                          Die URL deines Jellyfin-Servers (z.B. http://192.168.1.100:8096)
+                        </div>
+                      </div>
+
+                      <div class="form-group">
+                        <label for="JELLYFIN_API_KEY" data-i18n="config.jellyfin_api_key">Jellyfin API Key</label>
+                        <input
+                          type="password"
+                          id="JELLYFIN_API_KEY"
+                          name="JELLYFIN_API_KEY"
+                          placeholder="••••••••••••••••••••••••••••••••"
+                          style="width:100%; padding:0.75rem; border-radius:8px; border:1px solid var(--surface1); background:var(--surface0); color:var(--text); font-size:1rem;"
+                          autocomplete="off"
+                        />
+                        <div class="form-text" data-i18n="config.jellyfin_api_key_help">
+                          Jellyfin Dashboard → Verwaltung → API-Schlüssel → + (Neu erstellen)
+                        </div>
+                      </div>
+
+                      <div class="form-group">
+                        <label for="JELLYFIN_SERVER_ID" data-i18n="config.jellyfin_server_id">Jellyfin Server ID</label>
+                        <input
+                          type="text"
+                          id="JELLYFIN_SERVER_ID"
+                          name="JELLYFIN_SERVER_ID"
+                          placeholder="9c8162c3727e499c9369ccbf70c87f7c"
+                          style="width:100%; padding:0.75rem; border-radius:8px; border:1px solid var(--surface1); background:var(--surface0); color:var(--text); font-size:1rem;"
+                        />
+                        <div class="form-text">
+                          <span data-i18n="config.jellyfin_autofill">Automatically filled in when you click the Test button.</span>
+                        </div>
+                      </div>
+
+                      <!-- Jellyfin Libraries -->
+                      <div class="form-group" style="margin-top: 1.5rem;">
+                        <label style="font-weight: 600;" data-i18n="config.jellyfin_libraries_label">Jellyfin-Bibliotheken</label>
+                        <button type="button" id="fetch-libraries-btn" class="btn btn-secondary" style="margin-top: 0.5rem;">
+                          <i class="bi bi-collection"></i> <span data-i18n="config.jellyfin_load_libraries">Bibliotheken laden</span>
+                        </button>
+                        <div id="fetch-libraries-status" style="margin-top: 0.5rem; font-size: 0.9rem;"></div>
+                        <div id="libraries-list" style="margin-top: 0.75rem;"></div>
+                        <input type="hidden" id="JELLYFIN_NOTIFICATION_LIBRARIES" name="JELLYFIN_NOTIFICATION_LIBRARIES" />
+                        <input type="hidden" id="JELLYFIN_EPISODE_CHANNEL_ID" name="JELLYFIN_EPISODE_CHANNEL_ID" value="" />
+                        <input type="hidden" id="JELLYFIN_SEASON_CHANNEL_ID" name="JELLYFIN_SEASON_CHANNEL_ID" value="" />
+                      </div>
+
+                      <!-- Default Notification Channel (configured in Discord tab) -->
+                      <div class="form-group" style="margin-top: 1.5rem; padding: 0.75rem; background: var(--surface0); border-radius: 8px;">
+                        <p style="margin: 0; font-size: 0.9rem; color: var(--subtext0);"><strong style="color: var(--text);" data-i18n="config.jellyfin_fallback_channel">📢 Default Notification Channel</strong><br><span data-i18n="config.jellyfin_fallback_desc">The fallback channel is configured in tab 1. Discord → Default Notification Channel.</span></p>
+                      </div>
+
+                      <!-- Jellyfin Retry Delay -->
+                      <div class="form-group" style="margin-top: 1.5rem;">
+                        <label for="JELLYFIN_RETRY_DELAY_SECONDS" data-i18n="config.jellyfin_retry_label">Retry Delay (seconds)</label>
+                        <input
+                          type="number"
+                          id="JELLYFIN_RETRY_DELAY_SECONDS"
+                          name="JELLYFIN_RETRY_DELAY_SECONDS"
+                          min="0"
+                          max="600"
+                          step="5"
+                          value="30"
+                          style="width:100%; padding:0.75rem; border-radius:8px; border:1px solid var(--surface1); background:var(--surface0); color:var(--text); font-size:1rem;"
+                        />
+                        <div class="form-text" data-i18n="config.jellyfin_retry_help">
+                          When a new item is available, Jellyfin may not have scanned it yet. Questorr looks again after this delay, then at increasing intervals (up to 30 minutes) for 6 hours. Once found, it adds the &quot;Watch Now&quot; button and corrects the channel. Set to 0 to disable. Max: 600s (10 min).
+                        </div>
+                      </div>
+
+                      <!-- Jellyfin Auto-Detection of new content -->
+                      <div class="form-group" style="margin-top: 2rem; padding: 1rem; background-color: var(--surface0); border-radius: 8px; border-left: 4px solid var(--green);">
+                        <p style="margin: 0 0 0.75rem; font-weight: 700; color: var(--green);" data-i18n="config.jellyfin_autodetect_title">🔍 Automatische Erkennung neuer Inhalte</p>
+                        <p style="margin: 0 0 1rem; font-size: 0.88rem; color: var(--subtext0);" data-i18n="config.jellyfin_autodetect_desc">
+                          Questorr prüft selbstständig in regelmäßigen Abständen, ob neue Filme oder Serien zu Jellyfin hinzugefügt wurden – auch wenn sie <strong>nicht</strong> über Seerr angefragt wurden. Beim ersten Start werden alle vorhandenen Inhalte still erfasst; Benachrichtigungen werden nur für danach hinzugefügte Inhalte gesendet. Questorr liest nur aus Jellyfin und startet keine Bibliotheksscans. Neue Dateien muss Jellyfin selbst erfassen (Echtzeitüberwachung oder geplanter Scan).
+                        </p>
+                        <div class="form-group">
+                          <label for="JELLYFIN_POLL_INTERVAL_SECONDS" style="display:block;margin-bottom:0.5rem;font-weight:600;" data-i18n="config.jellyfin_autodetect_interval_label">Prüf-Intervall (Sekunden)</label>
+                          <input type="number" id="JELLYFIN_POLL_INTERVAL_SECONDS" name="JELLYFIN_POLL_INTERVAL_SECONDS"
+                            placeholder="300" min="0" max="86400" step="30"
+                            style="width:100%;max-width:150px;padding:0.75rem;border-radius:8px;border:1px solid var(--surface1);background:var(--surface0);color:var(--text);font-size:1rem;" />
+                          <div class="form-text" style="margin-top:0.5rem;" data-i18n="config.jellyfin_autodetect_interval_help">
+                            Wie oft Jellyfin auf neue Inhalte geprüft wird. Empfohlen: 60 (sehr aktive Bibliothek), 300 (Standard, 5 Minuten), 900 (große ruhige Bibliothek, 15 Minuten). <strong>0 = deaktiviert.</strong>
+                          </div>
+                          <div id="POLLER_STATUS_BLOCK" style="margin-top:0.75rem;padding:0.75rem;border-radius:8px;background:var(--surface0);border:1px solid var(--surface1);font-size:0.85em;color:var(--subtext1);">
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
+                              <span id="POLLER_STATUS_TEXT" data-i18n="config.poller_status_loading">Status: lädt…</span>
+                              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+                                <button type="button" id="BTN_POLL_NOW" class="btn btn-secondary" style="padding:0.4rem 0.8rem;font-size:0.85em;display:inline-flex;align-items:center;gap:0.4rem;" title="Searches for recently added items (last 7 days) and sends notifications for those not yet announced. Older library content is NOT notified." data-i18n="config.btn_poll_now_tooltip" data-i18n-attr="title">
+                                  <i class="bi bi-play-fill"></i> <span data-i18n="config.btn_poll_now">Jetzt prüfen</span>
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                        <div class="form-group" style="margin-top:1rem;">
+                          <div id="PREFLIGHT_BLOCK" style="padding:0.75rem;border-radius:8px;background:var(--surface0);border:1px solid var(--surface1);">
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.5rem;">
+                              <span style="font-weight:600;" data-i18n="config.preflight_title">🩺 System-Check</span>
+                              <button type="button" id="BTN_PREFLIGHT" class="btn btn-secondary" style="padding:0.4rem 0.8rem;font-size:0.85em;display:inline-flex;align-items:center;gap:0.4rem;">
+                                <i class="bi bi-clipboard-check"></i> <span data-i18n="config.preflight_check_button">Alles prüfen</span>
+                              </button>
+                            </div>
+                            <div class="form-text" style="margin-bottom:0.5rem;" data-i18n="config.preflight_description">Prüft Seerr, Jellyfin, TMDB, Bot-Status und User-Mappings auf einen Blick.</div>
+                            <div id="PREFLIGHT_BODY" style="font-size:0.85em;color:var(--subtext1);" data-i18n="config.preflight_not_checked">Noch nicht geprüft.</div>
+                          </div>
+                        </div>
+                        <div class="form-group" style="margin-top:1rem;">
+                          <div id="NOTIFICATION_AUDIT_BLOCK" style="padding:0.75rem;border-radius:8px;background:var(--surface0);border:1px solid var(--surface1);">
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+                              <span style="font-weight:600;" data-i18n="config.audit_title">📋 Letzte Benachrichtigungen</span>
+                              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+                                <button type="button" class="btn btn-secondary collapsible-btn" style="padding:0.4rem 0.8rem;font-size:0.85em;" data-collapse-target="notif-audit-body" data-open="false" data-i18n-open="config.show_less" data-i18n-closed="config.show_more">Mehr anzeigen</button>
+                                <button type="button" id="BTN_REFRESH_AUDIT" class="btn btn-secondary" style="padding:0.4rem 0.8rem;font-size:0.85em;display:inline-flex;align-items:center;gap:0.4rem;">
+                                  <i class="bi bi-arrow-clockwise"></i> <span data-i18n="config.audit_refresh">Aktualisieren</span>
+                                </button>
+                              </div>
+                            </div>
+                            <div id="notif-audit-body" class="collapsible-body collapsible-closed" style="display:none !important;margin-top:0.5rem;">
+                              <div class="form-text" style="margin-bottom:0.5rem;" data-i18n="config.audit_description">What Questorr last posted or skipped — including source, target channel and dedup reason.</div>
+                              <div id="NOTIFICATION_AUDIT_BODY" style="font-size:0.82em;color:var(--subtext1);overflow-x:auto;" data-i18n="config.audit_loading">Lädt…</div>
+                            </div>
+                          </div>
+                        </div>
+                        <div class="form-group" style="margin-top:1rem;">
+                          <label style="display:block;margin-bottom:0.5rem;font-weight:600;" data-i18n="config.jellyfin_autodetect_types_label">Benachrichtigungstypen</label>
+                          <div style="display:flex;flex-wrap:wrap;gap:1rem;">
+                            <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;">
+                              <input type="checkbox" id="JELLYFIN_NOTIFY_MOVIES" name="JELLYFIN_NOTIFY_MOVIES" value="true" checked style="width:1.1rem;height:1.1rem;" />
+                              <span data-i18n="config.jellyfin_autodetect_movies">🎬 Filme</span>
+                            </label>
+                            <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;">
+                              <input type="checkbox" id="JELLYFIN_NOTIFY_SERIES" name="JELLYFIN_NOTIFY_SERIES" value="true" checked style="width:1.1rem;height:1.1rem;" />
+                              <span data-i18n="config.jellyfin_autodetect_series">📺 Serien</span>
+                            </label>
+                            <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;">
+                              <input type="checkbox" id="JELLYFIN_NOTIFY_SEASONS" name="JELLYFIN_NOTIFY_SEASONS" value="true" style="width:1.1rem;height:1.1rem;" />
+                              <span data-i18n="config.jellyfin_autodetect_seasons">📀 Staffeln</span>
+                            </label>
+                            <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;">
+                              <input type="checkbox" id="JELLYFIN_NOTIFY_EPISODES" name="JELLYFIN_NOTIFY_EPISODES" value="true" style="width:1.1rem;height:1.1rem;" />
+                              <span data-i18n="config.jellyfin_autodetect_episodes">▶️ Episoden</span>
+                            </label>
+                          </div>
+                          <div class="form-text" style="margin-top:0.5rem;" data-i18n="config.jellyfin_autodetect_types_help">Für welche Inhaltstypen Benachrichtigungen gesendet werden sollen.</div>
+                        </div>
+
+                        <!-- Poller Button Configuration -->
+                        <div class="form-group" style="margin-top:1rem;">
+                          <label style="display:block;margin-bottom:0.5rem;font-weight:600;" data-i18n="config.jellyfin_autodetect_buttons_label">Buttons in Benachrichtigung</label>
+                          <div style="display:flex;flex-wrap:wrap;gap:1rem;">
+                            <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;">
+                              <input type="checkbox" id="JELLYFIN_POLLER_SHOW_BUTTON_WATCH" name="JELLYFIN_POLLER_SHOW_BUTTON_WATCH" value="true" checked style="width:1.1rem;height:1.1rem;" />
+                              <span data-i18n="config.jellyfin_autodetect_btn_watch">▶️ Jetzt ansehen</span>
+                            </label>
+                            <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;">
+                              <input type="checkbox" id="JELLYFIN_POLLER_SHOW_BUTTON_IMDB" name="JELLYFIN_POLLER_SHOW_BUTTON_IMDB" value="true" checked style="width:1.1rem;height:1.1rem;" />
+                              <span data-i18n="config.jellyfin_autodetect_btn_imdb">🎬 IMDb</span>
+                            </label>
+                            <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;">
+                              <input type="checkbox" id="JELLYFIN_POLLER_SHOW_BUTTON_LETTERBOXD" name="JELLYFIN_POLLER_SHOW_BUTTON_LETTERBOXD" value="true" checked style="width:1.1rem;height:1.1rem;" />
+                              <span data-i18n="config.jellyfin_autodetect_btn_letterboxd">📝 Letterboxd</span>
+                            </label>
+                          </div>
+                          <div class="form-text" style="margin-top:0.5rem;" data-i18n="config.jellyfin_autodetect_buttons_help">Welche Buttons in automatischen Jellyfin-Benachrichtigungen angezeigt werden.</div>
+                        </div>
+
+                        <!-- Metadata Delay -->
+                        <div class="form-group" style="margin-top:1rem;">
+                          <label for="JELLYFIN_POLLER_METADATA_DELAY_SECONDS" style="display:block;margin-bottom:0.5rem;font-weight:600;" data-i18n="config.jellyfin_autodetect_metadata_delay_label">Metadaten-Verzögerung (Sekunden)</label>
+                          <input type="number" id="JELLYFIN_POLLER_METADATA_DELAY_SECONDS" name="JELLYFIN_POLLER_METADATA_DELAY_SECONDS"
+                            placeholder="60" min="0" max="600" step="10"
+                            style="width:100%;max-width:150px;padding:0.75rem;border-radius:8px;border:1px solid var(--surface1);background:var(--surface0);color:var(--text);font-size:1rem;" />
+                          <div class="form-text" style="margin-top:0.5rem;" data-i18n="config.jellyfin_autodetect_metadata_delay_help">
+                            Wartezeit bevor eine Benachrichtigung gesendet wird, wenn Jellyfin noch keinen TMDB-Link gefunden hat (z. B. bei frisch importierten Inhalten). Standard: 60s. <strong>0 = sofort senden.</strong>
+                          </div>
+                        </div>
+
+                        <p style="margin: 0.75rem 0 0; font-size: 0.82rem; color: var(--subtext0);" data-i18n="config.jellyfin_autodetect_routing_note">
+                          Die Bibliothek-→-Kanal-Zuordnung oben gilt auch für diese Benachrichtigungen. Der Fallback-Kanal (links oben) wird verwendet, wenn keine Bibliothek passt.
+                        </p>
+                      </div>
+
+                      <!-- Info Box -->
+                      <div style="margin-top: 2rem; padding: 1rem; background-color: var(--surface0); border-radius: 8px; border-left: 4px solid var(--mauve);">
+                        <p style="margin: 0; font-size: 0.95rem; color: var(--subtext0);">
+                          <strong style="color: var(--mauve);" data-i18n="config.jellyfin_note">ℹ️ Note:</strong> <span data-i18n="config.jellyfin_note_text">Questorr uses the Jellyfin API internally to determine the correct Discord channel.</span> <span data-i18n="config.jellyfin_note_text2">Library Channel Mapping is configured via tab 2. Seerr → Seerr Notification Channels.</span>
+                        </p>
+                      </div>
+
+                    </fieldset>
+                  </div>
+
+                  <!-- Network Pane -->
+                  <!-- User Mappings Pane -->
+                  <div id="config-pane-mappings" class="config-pane">
+                    <fieldset>
+                      <legend data-i18n="config.mappings_section">User Mapping</legend>
+                      <p class="form-text" style="margin-bottom: 1.5rem;">
+                        <span data-i18n="config.mappings_desc">Map Discord users to their Seerr accounts. Requests from Discord will be associated with the corresponding Seerr account.</span>
+                      </p>
+                      
+                      <div id="mappings-container">
+                        <div class="mappings-list" id="mappings-list">
+                          <!-- Mappings will be populated here -->
+                        </div>
+                        
+                        <div class="add-mapping-form" style="margin-top: 1.5rem;">
+                          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem;">
+                            <h4 style="font-size: 1.1rem; margin: 0; color: var(--mauve); line-height: 1.4;" data-i18n="config.mappings_add">New Mapping</h4>
+                            <button type="button" id="refresh-all-users-btn" class="btn btn-secondary" style="padding: 0.4rem 0.8rem; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 0.4rem; margin: 0; height: fit-content;">
+                              <i class="bi bi-arrow-clockwise"></i> <span data-i18n="config.mappings_refresh">Refresh Users</span>
+                            </button>
+                          </div>
+                          <div class="form-group">
+                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem;">
+                              <label for="discord-user-select" style="margin-bottom: 0;" data-i18n="config.mappings_discord_label">Discord User</label>
+                            </div>
+                            <select id="mapping-role-filter" aria-label="Filter members by role" data-i18n="ui.filter_by_role_aria" data-i18n-attr="aria-label"
+                              style="width:100%;margin-bottom:0.5rem;padding:0.5rem;border-radius:8px;border:1px solid var(--surface1);background-color:var(--surface1);color:var(--text);font-size:0.9rem;box-sizing:border-box;">
+                              <option value="" data-i18n="config.all_members">All members</option>
+                            </select>
+                            <div class="custom-select" id="discord-user-select">
+                              <input type="text" class="custom-select-trigger" placeholder="Discord-User suchen..." data-i18n="config.mappings_discord_search" data-i18n-attr="placeholder" readonly />
+                              <i class="bi bi-chevron-down custom-select-chevron"></i>
+                              <div class="custom-select-dropdown">
+                                <div class="custom-select-options">
+                                  <!-- Options will be populated here -->
+                                </div>
+                              </div>
+                            </div>
+                            <div class="form-text">
+                              <span data-i18n="config.mappings_discord_placeholder">Select a Discord server member</span>
+                            </div>
+                          </div>
+                          <div class="form-group">
+                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem;">
+                              <label for="seerr-user-select" style="margin-bottom: 0;" data-i18n="config.mappings_seerr_label">Seerr User</label>
+                            </div>
+                            <div class="custom-select" id="seerr-user-select">
+                              <input type="text" class="custom-select-trigger" placeholder="Seerr-User suchen..." data-i18n="config.mappings_seerr_search" data-i18n-attr="placeholder" readonly />
+                              <i class="bi bi-chevron-down custom-select-chevron"></i>
+                              <div class="custom-select-dropdown">
+                                <div class="custom-select-options">
+                                  <!-- Options will be populated here -->
+                                </div>
+                              </div>
+                            </div>
+                            <div class="form-text">
+                              <span data-i18n="config.mappings_seerr_placeholder">Select the corresponding Seerr account</span>
+                            </div>
+                          </div>
+                          <div class="mapping-actions" style="display:flex;flex-wrap:wrap;gap:0.75rem;margin-top:0.5rem;">
+                            <button type="button" id="add-mapping-btn" class="btn btn-primary" data-i18n="config.mappings_add_btn">Add Mapping</button>
+                            <button type="button" id="remove-all-mappings-btn" class="btn btn-danger" style="display: none;" data-i18n="config.remove_all_mappings_btn">Alle Zuordnungen entfernen</button>
+                          </div>
+                        </div>
+                      </div>
+                    </fieldset>
+                  </div>
+
+                  <!-- Role Permissions Pane -->
+                  <div id="config-pane-roles" class="config-pane">
+                    <fieldset>
+                      <legend data-i18n="config.roles_section">Role Permissions</legend>
+                      <p class="form-text" style="margin-bottom: 1.5rem;">
+                        <span data-i18n="config.roles_desc">Control who can use bot commands. If no roles are selected in the allowlist, all members can use commands.</span> <span data-i18n="config.roles_blocklist_info">If any role is added to the blocklist, members with that role will be blocked regardless of allowlist settings.</span>
+                      </p>
+                      
+                      <div class="form-group">
+                        <label style="font-weight: 600; color: var(--green);" data-i18n="config.roles_allowlist">Allowlist (Allow Only These Roles)</label>
+                        <div id="allowlist-roles" class="role-list">
+                          <p class="form-text" style="opacity: 0.7; font-style: italic;" data-i18n="config.roles_loading">Loading roles...</p>
+                        </div>
+                        <div class="form-text">
+                          <span data-i18n="config.roles_allowlist_desc">If empty, all members can use commands. If roles are selected, only members with these roles can use commands.</span>
+                        </div>
+                      </div>
+                      
+                      <div class="form-group">
+                        <label style="font-weight: 600; color: var(--peach);" data-i18n="config.roles_blocklist">Blocklist (Block These Roles)</label>
+                        <div id="blocklist-roles" class="role-list">
+                          <p class="form-text" style="opacity: 0.7; font-style: italic;" data-i18n="config.roles_loading">Loading roles...</p>
+                        </div>
+                        <div class="form-text">
+                          <span data-i18n="config.roles_blocklist_desc">Members with these roles cannot use bot commands, even if they have an allowed role.</span>
+                        </div>
+                      </div>
+                    </fieldset>
+
+                    <fieldset style="margin-top: 1.5rem;">
+                      <legend data-i18n="config.quota_section">Request Quota</legend>
+                      <div class="form-text" style="margin-bottom: 1rem;">
+                        <span data-i18n="config.quota_desc">Limit how many requests each user can make in a rolling 7-day window. 0 = unlimited (off). Counts only requests made through Questorr.</span>
+                      </div>
+                      <div class="form-group">
+                        <label for="QUOTA_WEEKLY_LIMIT" style="display:block;margin-bottom:0.5rem;font-weight:600;" data-i18n="config.quota_limit_label">Requests per 7 days (0 = unlimited)</label>
+                        <input type="number" id="QUOTA_WEEKLY_LIMIT" name="QUOTA_WEEKLY_LIMIT" min="0" max="1000" placeholder="0"
+                          style="width:100%;max-width:150px;padding:0.75rem;border-radius:8px;border:1px solid var(--surface1);background:var(--surface0);color:var(--text);font-size:1rem;" />
+                      </div>
+                      <div class="form-group">
+                        <label style="display:block;margin-bottom:0.5rem;font-weight:600;color:var(--green);" data-i18n="config.quota_bypass_roles_label">Bypass roles (unlimited)</label>
+                        <div id="quota-bypass-roles" class="role-list">
+                          <p class="form-text" style="opacity:0.7;font-style:italic;" data-i18n="config.roles_loading">Loading roles...</p>
+                        </div>
+                        <div class="form-text"><span data-i18n="config.quota_bypass_roles_desc">Members with any of these roles are never limited.</span></div>
+                      </div>
+                      <div class="form-group">
+                        <label style="display:block;margin-bottom:0.5rem;font-weight:600;color:var(--green);" data-i18n="config.quota_unlimited_users_label">Unlimited users</label>
+                        <select id="quota-unlimited-role-filter" aria-label="Filter members by role" data-i18n="ui.filter_by_role_aria" data-i18n-attr="aria-label"
+                          style="width:100%;margin-bottom:0.5rem;padding:0.5rem;border-radius:8px;border:1px solid var(--surface1);background-color:var(--surface1);color:var(--text);font-size:0.9rem;box-sizing:border-box;">
+                          <option value="" data-i18n="config.all_members">All members</option>
+                        </select>
+                        <div id="quota-unlimited-users" class="role-list">
+                          <p class="form-text" style="opacity:0.7;font-style:italic;" data-i18n="config.members_load_hint">Select a server to load members.</p>
+                        </div>
+                        <div class="form-text"><span data-i18n="config.quota_unlimited_users_desc">These users can always request, regardless of the quota.</span></div>
+                      </div>
+                    </fieldset>
+                  </div>
+
+                  <!-- Miscellaneous Pane -->
+                  <div id="config-pane-misc" class="config-pane">
+                    <fieldset>
+                      <legend data-i18n="config.subscriptions_section">Subscriptions</legend>
+                      <div class="form-text" style="margin-bottom: 1rem;">
+                        <span data-i18n="config.subscriptions_desc">Settings for /subscribe — series new-season DMs and the weekly recommendation DM.</span>
+                      </div>
+                      <div class="form-group">
+                        <label for="SUBSCRIPTION_POLL_INTERVAL_MINUTES" style="display:block;margin-bottom:0.5rem;font-weight:600;" data-i18n="config.subscription_interval_label">Series check interval (minutes, 0 = off)</label>
+                        <input type="number" id="SUBSCRIPTION_POLL_INTERVAL_MINUTES" name="SUBSCRIPTION_POLL_INTERVAL_MINUTES" min="0" max="10080" placeholder="60"
+                          style="width:100%;max-width:150px;padding:0.75rem;border-radius:8px;border:1px solid var(--surface1);background:var(--surface0);color:var(--text);font-size:1rem;" />
+                        <div class="form-text"><span data-i18n="config.subscription_interval_help">How often Jellyfin is checked for new seasons of subscribed series.</span></div>
+                      </div>
+                      <div style="display:flex;gap:1rem;flex-wrap:wrap;">
+                        <div class="form-group" style="margin:0;">
+                          <label for="WEEKLY_RECOMMENDATION_DAY" style="display:block;margin-bottom:0.5rem;font-weight:600;" data-i18n="config.weekly_rec_day">Weekly recommendation — day</label>
+                          <select id="WEEKLY_RECOMMENDATION_DAY" name="WEEKLY_RECOMMENDATION_DAY" style="width:100%;padding:0.75rem;border-radius:8px;border:1px solid var(--surface1);background-color:var(--surface1);color:var(--text);font-size:1rem;box-sizing:border-box;">
+                            <option value="monday" data-i18n="config.weekday_monday">Monday</option>
+                            <option value="tuesday" data-i18n="config.weekday_tuesday">Tuesday</option>
+                            <option value="wednesday" data-i18n="config.weekday_wednesday">Wednesday</option>
+                            <option value="thursday" data-i18n="config.weekday_thursday">Thursday</option>
+                            <option value="friday" data-i18n="config.weekday_friday">Friday</option>
+                            <option value="saturday" data-i18n="config.weekday_saturday">Saturday</option>
+                            <option value="sunday" selected data-i18n="config.weekday_sunday">Sunday</option>
+                          </select>
+                        </div>
+                        <div class="form-group" style="margin:0;">
+                          <label for="WEEKLY_RECOMMENDATION_TIME" style="display:block;margin-bottom:0.5rem;font-weight:600;" data-i18n="config.weekly_rec_time">Time (HH:MM)</label>
+                          <input type="time" id="WEEKLY_RECOMMENDATION_TIME" name="WEEKLY_RECOMMENDATION_TIME"
+                            style="width:100%;padding:0.75rem;border-radius:8px;border:1px solid var(--surface1);background-color:var(--surface1);color:var(--text);font-size:1rem;box-sizing:border-box;" />
+                        </div>
+                      </div>
+                      <div class="form-text" style="margin-top:0.5rem;"><span data-i18n="config.weekly_rec_help">Personalised picks are sent only to users who enabled them via /subscribe weekly (mapped users only).</span></div>
+                    </fieldset>
+                    <fieldset>
+                      <legend data-i18n="config.digest_section">Weekly digest</legend>
+                      <div class="form-text" style="margin-bottom: 1rem;">
+                        <span data-i18n="config.digest_desc">Post a weekly summary of movies and series added to the library. Silent when nothing new.</span>
+                      </div>
+                      <div class="form-group">
+                        <label style="display:flex;align-items:center;gap:0.5rem;font-weight:600;cursor:pointer;">
+                          <input type="checkbox" id="DIGEST_ENABLED" name="DIGEST_ENABLED" style="width:auto;" />
+                          <span data-i18n="config.digest_enabled_label">Enable weekly digest</span>
+                        </label>
+                      </div>
+                      <div class="form-group">
+                        <label for="DIGEST_CHANNEL_ID" style="display:block;margin-bottom:0.5rem;font-weight:600;" data-i18n="config.digest_channel_label">Digest channel (optional)</label>
+                        <select id="DIGEST_CHANNEL_ID" name="DIGEST_CHANNEL_ID" data-channel-select="true"
+                          style="width:100%;padding:0.75rem;border-radius:8px;border:1px solid var(--surface1);background-color:var(--surface1);color:var(--text);font-size:1rem;box-sizing:border-box;">
+                          <option value="" data-i18n="config.select_channel">Select a channel...</option>
+                        </select>
+                        <div class="form-text"><span data-i18n="config.digest_channel_help">Where the digest is posted. Falls back to the Jellyfin channel if empty.</span></div>
+                      </div>
+                      <div style="display:flex;gap:1rem;flex-wrap:wrap;">
+                        <div class="form-group" style="margin:0;">
+                          <label for="DIGEST_DAY" style="display:block;margin-bottom:0.5rem;font-weight:600;" data-i18n="config.digest_day">Day</label>
+                          <select id="DIGEST_DAY" name="DIGEST_DAY" style="width:100%;padding:0.75rem;border-radius:8px;border:1px solid var(--surface1);background-color:var(--surface1);color:var(--text);font-size:1rem;box-sizing:border-box;">
+                            <option value="monday" selected data-i18n="config.weekday_monday">Monday</option>
+                            <option value="tuesday" data-i18n="config.weekday_tuesday">Tuesday</option>
+                            <option value="wednesday" data-i18n="config.weekday_wednesday">Wednesday</option>
+                            <option value="thursday" data-i18n="config.weekday_thursday">Thursday</option>
+                            <option value="friday" data-i18n="config.weekday_friday">Friday</option>
+                            <option value="saturday" data-i18n="config.weekday_saturday">Saturday</option>
+                            <option value="sunday" data-i18n="config.weekday_sunday">Sunday</option>
+                          </select>
+                        </div>
+                        <div class="form-group" style="margin:0;">
+                          <label for="DIGEST_TIME" style="display:block;margin-bottom:0.5rem;font-weight:600;" data-i18n="config.digest_time">Time (HH:MM)</label>
+                          <input type="time" id="DIGEST_TIME" name="DIGEST_TIME"
+                            style="width:100%;padding:0.75rem;border-radius:8px;border:1px solid var(--surface1);background-color:var(--surface1);color:var(--text);font-size:1rem;box-sizing:border-box;" />
+                        </div>
+                      </div>
+                      <div class="form-group" style="margin-top:1rem;">
+                        <button type="button" id="digest-test-btn" class="btn btn-secondary"
+                          style="display:inline-flex;align-items:center;gap:0.4rem;">
+                          <i class="bi bi-send"></i> <span data-i18n="config.digest_test_btn">Send test digest now</span>
+                        </button>
+                        <div class="form-text"><span data-i18n="config.digest_test_help">Posts the digest immediately (even if disabled) so you can verify the channel and content.</span></div>
+                      </div>
+                    </fieldset>
+                    <fieldset>
+                      <legend data-i18n="config.misc_section">Miscellaneous</legend>
+                      <p class="form-text" style="margin-bottom: 1.5rem;">
+                        <span data-i18n="config.misc_desc">Optional settings to enhance your bot experience.</span>
+                      </p>
+
+                      <div class="form-group">
+                        <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                          <input type="checkbox" id="AUTO_START_BOT" name="AUTO_START_BOT" />
+                          <span data-i18n="config.misc_autostart_label">Auto-start bot on server boot</span>
+                        </label>
+                        <div class="form-text">
+                          <span data-i18n="config.misc_autostart_desc">If enabled, the bot starts automatically when the container restarts and Discord credentials are present.</span>
+                        </div>
+                      </div>
+
+                      <div class="form-group" style="margin-top: 1.5rem;">
+                        <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                          <input type="checkbox" id="SHOW_REPORT_COMMAND" name="SHOW_REPORT_COMMAND" />
+                          <span data-i18n="config.misc_report_command">Enable /report command</span>
+                        </label>
+                        <div class="form-text">
+                          <span data-i18n="config.misc_report_command_desc">Let users report a problem (audio, video, subtitle…) with a Jellyfin title, which opens an issue in Seerr. Disable to remove the command.</span>
+                        </div>
+                      </div>
+
+                      <div class="form-group" style="margin-top: 1.5rem;">
+                        <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                          <input type="checkbox" id="NOTIFY_ON_AVAILABLE" name="NOTIFY_ON_AVAILABLE" />
+                          <span data-i18n="config.misc_notify_available_label">Send DM when request is available</span>
+                        </label>
+                        <div class="form-text">
+                          <span data-i18n="config.misc_pm_desc">When enabled, users will receive a DM when their requested content becomes available on Jellyfin.</span>
+                        </div>
+                      </div>
+
+                      <div class="form-group" style="margin-top: 1.5rem;">
+                        <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                          <input type="checkbox" id="SEERR_AUTO_APPROVE" name="SEERR_AUTO_APPROVE" />
+                          <span data-i18n="config.misc_autoapprove_label">Seerr Auto-Approve Requests</span>
+                        </label>
+                        <div class="form-text">
+                          <span data-i18n="config.misc_autoapprove_desc">When enabled, requests through the bot are automatically approved in Seerr.</span>
+                        </div>
+                      </div>
+
+                      <div class="form-group" style="margin-top: 1.5rem;">
+                        <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                          <input type="checkbox" id="APPROVAL_DM_ONLY" name="APPROVAL_DM_ONLY" />
+                          <span data-i18n="config.approval_dm_only">Approval-Benachrichtigungen nur per DM</span>
+                        </label>
+                        <div class="form-text">
+                          <span data-i18n="config.approval_dm_only_desc">When enabled, MEDIA_APPROVED and MEDIA_AUTO_APPROVED events are sent as a DM to the requester only — no public channel post. Recommended to reduce channel noise.</span>
+                        </div>
+                      </div>
+
+                      <div class="form-group" style="margin-top: 1.5rem;">
+                        <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                          <input type="checkbox" id="SEERR_STATUS_POLLING_ENABLED" name="SEERR_STATUS_POLLING_ENABLED" />
+                          <span data-i18n="config.misc_status_polling">Seerr Status-Polling für Approve-DMs</span>
+                        </label>
+                        <div class="form-text">
+                          <span data-i18n="config.misc_status_polling_desc">Safety net: periodically polls Seerr requests and sends a DM when a request is approved/declined in the Seerr UI — even if Seerr did not fire a MEDIA_APPROVED webhook. Adds slight API load. Enable this if approvals via the Seerr UI don't trigger DMs.</span>
+                        </div>
+                      </div>
+
+                      <div class="form-group" style="margin-top: 1rem;">
+                        <label for="SEERR_STATUS_POLL_INTERVAL_SECONDS" style="font-weight: 600; display: block; margin-bottom: 0.4rem;" data-i18n="config.misc_status_polling_interval">Status-Poller Intervall (Sekunden)</label>
+                        <input type="number" id="SEERR_STATUS_POLL_INTERVAL_SECONDS" name="SEERR_STATUS_POLL_INTERVAL_SECONDS" placeholder="120" min="30" max="3600"
+                          style="width: 100%; max-width: 150px; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--surface1); background-color: var(--surface1); color: var(--text); font-size: 1rem;" />
+                        <div class="form-text" style="margin-top: 0.4rem;">
+                          <span data-i18n="config.misc_status_polling_interval_desc">Standard: 120s. Minimum 30s, Maximum 3600s.</span>
+                        </div>
+                      </div>
+
+                      <div class="form-group" style="margin-top: 1.5rem;">
+                        <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                          <input type="checkbox" id="HEALTH_ALERTS_ENABLED" name="HEALTH_ALERTS_ENABLED" />
+                          <span data-i18n="config.misc_health_alerts">Proactive health alerts</span>
+                        </label>
+                        <div class="form-text">
+                          <span data-i18n="config.misc_health_alerts_desc">Periodically checks whether Seerr and Jellyfin are reachable and posts to an admin channel when a service goes down or recovers. The first check after start only records a baseline (no alert).</span>
+                        </div>
+                      </div>
+
+                      <div class="form-group" style="margin-top: 1rem;">
+                        <label for="HEALTH_ALERT_INTERVAL_SECONDS" style="font-weight: 600; display: block; margin-bottom: 0.4rem;" data-i18n="config.misc_health_interval">Health-check interval (seconds)</label>
+                        <input type="number" id="HEALTH_ALERT_INTERVAL_SECONDS" name="HEALTH_ALERT_INTERVAL_SECONDS" placeholder="120" min="30" max="3600"
+                          style="width: 100%; max-width: 150px; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--surface1); background-color: var(--surface1); color: var(--text); font-size: 1rem;" />
+                        <div class="form-text" style="margin-top: 0.4rem;">
+                          <span data-i18n="config.misc_health_interval_desc">Default: 120s. Minimum 30s, maximum 3600s.</span>
+                        </div>
+                      </div>
+
+                      <div class="form-group" style="margin-top: 1rem;">
+                        <label for="HEALTH_ALERT_CHANNEL_ID" style="font-weight: 600; display: block; margin-bottom: 0.4rem;" data-i18n="config.misc_health_channel">Health-alert channel</label>
+                        <select id="HEALTH_ALERT_CHANNEL_ID" name="HEALTH_ALERT_CHANNEL_ID" class="form-select channel-select" data-channel-select="true"
+                          style="width: 100%; max-width: 300px;"></select>
+                        <div class="form-text" style="margin-top: 0.4rem;">
+                          <span data-i18n="config.misc_health_channel_desc">Where to post health alerts. If left empty, the admin channel is used (Seerr admin → Seerr → Jellyfin channel).</span>
+                        </div>
+                      </div>
+
+                      <!-- Bot Command Options -->
+
+                      <!-- Command Rate Limiting -->
+                      <div class="form-group" style="margin-top: 1.5rem;">
+                        <label for="COMMAND_RATE_LIMIT" style="font-weight: 600; display: block; margin-bottom: 0.4rem;" data-i18n="config.rate_limit_label">Command Rate Limit</label>
+                        <input type="number" id="COMMAND_RATE_LIMIT" name="COMMAND_RATE_LIMIT" placeholder="10" min="0" max="100"
+                          style="width: 100%; max-width: 150px; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--surface1); background-color: var(--surface1); color: var(--text); font-size: 1rem;" />
+                        <div class="form-text" style="margin-top: 0.4rem;">
+                          <span data-i18n="config.rate_limit_desc">Maximum Discord commands per user per minute. Set to 0 to disable rate limiting.</span>
+                        </div>
+                      </div>
+
+                      <!-- Embed Images Master Toggle -->
+                      <div class="form-group" style="margin-top: 1.5rem;">
+                        <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; font-weight: 600;">
+                          <input type="checkbox" id="EMBED_SHOW_IMAGES" name="EMBED_SHOW_IMAGES" />
+                          <span data-i18n="config.embed_show_images_label">Show Images</span>
+                        </label>
+                        <div class="form-text" style="margin-top: 0.4rem;">
+                          <span data-i18n="config.embed_show_images_desc">Master switch for poster and backdrop images on all Discord messages (search results, requests, notifications, daily picks). Turn off for compact, text-only embeds.</span>
+                        </div>
+                      </div>
+
+                      <!-- Embed Footer Text -->
+                      <div class="form-group" style="margin-top: 1.5rem;">
+                        <label for="EMBED_FOOTER_TEXT" style="font-weight: 600; display: block; margin-bottom: 0.4rem;" data-i18n="config.embed_footer_label">Embed Footer Text</label>
+                        <input type="text" id="EMBED_FOOTER_TEXT" name="EMBED_FOOTER_TEXT" placeholder="Powered by Questorr" maxlength="200"
+                          style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--surface1); background-color: var(--surface1); color: var(--text); font-size: 1rem; box-sizing: border-box;" />
+                        <div class="form-text" style="margin-top: 0.4rem;">
+                          <span data-i18n="config.embed_footer_desc">Custom footer text shown on all Discord embeds. Leave empty for no footer.</span>
+                        </div>
+                      </div>
+
+                      <!-- Embed Extra Info Toggles -->
+                      <div class="form-group" style="margin-top: 1.5rem;">
+                        <label style="font-weight: 600; display: block; margin-bottom: 0.6rem;" data-i18n="config.embed_extra_title">Additional Embed Information</label>
+                        <div style="display: flex; flex-wrap: wrap; gap: 1rem;">
+                          <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                            <input type="checkbox" id="EMBED_SHOW_CONTENT_RATING" name="EMBED_SHOW_CONTENT_RATING" />
+                            <span data-i18n="config.embed_content_rating_label">Content Rating (FSK/MPAA)</span>
+                          </label>
+                          <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                            <input type="checkbox" id="EMBED_SHOW_PROVIDERS" name="EMBED_SHOW_PROVIDERS" />
+                            <span data-i18n="config.embed_providers_label">Streaming Providers</span>
+                          </label>
+                        </div>
+                        <div style="display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 0.75rem;">
+                          <div style="flex: 1; min-width: 200px;">
+                            <label for="CONTENT_RATING_COUNTRY" style="font-size: 0.85rem; color: var(--subtext0);" data-i18n="config.content_rating_country_label">Rating Country</label>
+                            <input type="text" id="CONTENT_RATING_COUNTRY" name="CONTENT_RATING_COUNTRY" placeholder="US, DE, GB..."
+                              style="width: 100%; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--surface1); background: var(--surface0); color: var(--text); font-size: 0.9rem; margin-top: 0.25rem;" />
+                          </div>
+                          <div style="flex: 1; min-width: 200px;">
+                            <label for="PROVIDER_COUNTRY" style="font-size: 0.85rem; color: var(--subtext0);" data-i18n="config.provider_country_label">Provider Country</label>
+                            <input type="text" id="PROVIDER_COUNTRY" name="PROVIDER_COUNTRY" placeholder="US, DE, GB..."
+                              style="width: 100%; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--surface1); background: var(--surface0); color: var(--text); font-size: 0.9rem; margin-top: 0.25rem;" />
+                          </div>
+                        </div>
+                        <div class="form-text" style="margin-top: 0.4rem;" data-i18n="config.embed_extra_help">
+                          Leave country fields empty to auto-detect from bot language (e.g. DE for German, US for English).
+                        </div>
+                      </div>
+
+                      <!-- Widget Section -->
+                      <div class="form-group" style="margin-top: 2rem; padding: 1rem; background-color: var(--surface0); border-radius: 8px; border-left: 4px solid var(--teal);">
+                        <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; margin-bottom: 1rem;">
+                          <input type="checkbox" id="widget-enabled-toggle" />
+                          <strong data-i18n="config.widget_title">Enable Widget</strong>
+                        </label>
+                        <div class="form-text" style="margin-bottom: 1rem;">
+                          <span data-i18n="config.widget_desc">Provide an embeddable HTML widget for Homarr, Homepage or Organizr. Shows bot status, uptime, command statistics and start/stop controls.</span>
+                        </div>
+
+                        <div id="widget-settings" style="display: none;">
+                          <!-- Hidden input for form submission — key is auto-generated -->
+                          <input type="hidden" id="WIDGET_API_KEY" name="WIDGET_API_KEY" />
+
+                          <div id="widget-url-section" style="margin-top: 0.75rem; border: 1px solid var(--teal); border-radius: 8px; padding: 1rem; display: none;">
+                            <h4 style="margin: 0 0 0.5rem 0; color: var(--teal); font-size: 0.95rem; font-weight: 700;" data-i18n="config.widget_url_title">📊 Widget Embed URL</h4>
+                            <p style="margin: 0 0 0.75rem 0; font-size: 0.85rem; color: var(--subtext0);" data-i18n="config.widget_url_desc">Use this URL as an iFrame source in Homarr, Homepage or Organizr:</p>
+                            <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                              <code id="widget-embed-url" style="flex: 1; padding: 0.5rem 0.75rem; background: var(--surface0); border-radius: 6px; font-size: 0.85rem; min-width: 200px; word-break: break-all;"></code>
+                              <button type="button" id="copy-widget-url-btn" class="btn btn-secondary" style="white-space: nowrap;" data-i18n="config.widget_url_copy">Copy URL</button>
+                            </div>
+                            <p style="margin: 0.5rem 0 0 0; font-size: 0.8rem; color: var(--subtext0);" data-i18n="config.widget_url_note">The API key is embedded in the URL but hidden from the display. Save after enabling to activate the widget.</p>
+                          </div>
+
+                          <div class="form-group" style="margin-top: 1rem;">
+                            <label for="WIDGET_ALLOWED_ORIGINS" data-i18n="config.widget_allowed_origins_label">Allowed Origins</label>
+                            <input
+                              type="text"
+                              id="WIDGET_ALLOWED_ORIGINS"
+                              name="WIDGET_ALLOWED_ORIGINS"
+                              placeholder="https://homarr.example.com https://dashboard.local"
+                              style="width:100%; padding:0.75rem; border-radius:8px; border:1px solid var(--surface1); background:var(--surface0); color:var(--text); font-size:1rem;"
+                            />
+                            <div class="form-text" data-i18n="config.widget_allowed_origins_help">
+                              Space-separated list of origins allowed to embed the widget in an iFrame. Leave empty for same-origin only. Use * to allow all origins.
+                            </div>
+                          </div>
+
+                          <div class="form-group" style="margin-top: 1rem;">
+                            <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                              <input type="checkbox" id="WIDGET_ANONYMIZE_STATS" name="WIDGET_ANONYMIZE_STATS" />
+                              <span data-i18n="config.widget_anonymize_label">Anonymize User Stats</span>
+                            </label>
+                            <div class="form-text" data-i18n="config.widget_anonymize_help">
+                              When enabled, usernames and avatars in widget stats are replaced with "User 1", "User 2", etc. to protect privacy.
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- Daily Random Pick Section -->
+                      <div class="form-group" style="margin-top: 2rem; padding: 1rem; background-color: var(--surface0); border-radius: 8px; border-left: 4px solid var(--peach);">
+                        <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; margin-bottom: 1rem;">
+                          <input type="checkbox" id="DAILY_RANDOM_PICK_ENABLED" name="DAILY_RANDOM_PICK_ENABLED" />
+                          <strong data-i18n="config.daily_random_title">Tägliche Zufallsauswahl aktivieren</strong>
+                        </label>
+
+                        <div class="form-text" style="margin-bottom: 1rem;">
+                          <span data-i18n="config.daily_random_desc">Send a daily random media recommendation to a Discord channel.</span>
+                        </div>
+
+                        <div class="form-group" style="margin-top: 1rem;">
+                          <label for="DAILY_RANDOM_PICK_CHANNEL_ID" style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.daily_random_channel">Channel</label>
+                          <select
+                            id="DAILY_RANDOM_PICK_CHANNEL_ID"
+                            name="DAILY_RANDOM_PICK_CHANNEL_ID"
+                            style="width: 100%; background-color: var(--background); border: 1px solid var(--surface1); color: var(--text); padding: 0.75rem; border-radius: 8px; font-size: 1rem;">
+                            <option value="" style="color: var(--subtext0);" data-i18n="config.daily_random_channel_placeholder">Kanal auswählen...</option>
+                          </select>
+                          <div class="form-text" style="margin-top: 0.5rem;">
+                            <span data-i18n="config.daily_random_channel_help">Discord-Kanal für tägliche Zufallsvorschläge</span>
+                          </div>
+                        </div>
+
+                        <div class="form-group" style="margin-top: 1rem;">
+                          <label for="DAILY_RANDOM_PICK_TIME" style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.daily_random_time_label">Uhrzeit (HH:MM)</label>
+                          <input type="time" id="DAILY_RANDOM_PICK_TIME" name="DAILY_RANDOM_PICK_TIME" style="width: 100%; max-width: 150px; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--surface1); background-color: var(--surface1); color: var(--text); font-size: 1rem;" />
+                          <div class="form-text" style="margin-top: 0.5rem;" data-i18n="config.daily_random_time_help">
+                            Exact time of day for the daily pick (e.g. 08:00). When set, the interval is ignored. (The dashboard always uses 24h format internally. TIME_FORMAT only affects how the bot displays times in Discord.)
+                          </div>
+                        </div>
+
+                        <div class="form-group" style="margin-top: 1rem;">
+                          <label for="DAILY_RANDOM_PICK_INTERVAL" style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.daily_random_interval_label">Interval (minutes) – fallback when no time is set</label>
+                          <input type="number" id="DAILY_RANDOM_PICK_INTERVAL" name="DAILY_RANDOM_PICK_INTERVAL" placeholder="1440" min="1" max="525600" style="width: 100%; max-width: 150px; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--surface1); background-color: var(--surface1); color: var(--text); font-size: 1rem;" />
+                          <div class="form-text" style="margin-top: 0.5rem;">
+                            <span data-i18n="config.daily_random_interval_help">Intervall in Minuten (Standard: 1440 = 24h)</span>
+                          </div>
+                        </div>
+
+                        <div style="margin-top: 1rem;">
+                          <button type="button" id="test-random-pick-btn" class="btn btn-secondary" style="padding: 0.75rem 1rem; margin: 0; display: inline-flex; align-items: center; gap: 0.5rem;">
+                            <i class="bi bi-shuffle"></i> <span data-i18n="config.daily_random_test">Zufallsauswahl testen</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <!-- Daily Recommendation Section -->
+                      <div class="form-group" style="margin-top: 2rem; padding: 1rem; background-color: var(--surface0); border-radius: 8px; border-left: 4px solid var(--mauve);">
+                        <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; margin-bottom: 1rem;">
+                          <input type="checkbox" id="DAILY_RECOMMENDATION_ENABLED" name="DAILY_RECOMMENDATION_ENABLED" />
+                          <strong data-i18n="config.daily_rec_title">Enable Daily Recommendation</strong>
+                        </label>
+                        <div class="form-text" style="margin-bottom: 1rem;">
+                          <span data-i18n="config.daily_rec_desc">Send a daily recommendation from your existing Jellyfin library to a Discord channel.</span>
+                        </div>
+
+                        <div class="form-group" style="margin-top: 1rem;">
+                          <label for="DAILY_RECOMMENDATION_CHANNEL_ID" style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.daily_random_channel">Channel</label>
+                          <select
+                            id="DAILY_RECOMMENDATION_CHANNEL_ID"
+                            name="DAILY_RECOMMENDATION_CHANNEL_ID"
+                            class="form-select channel-select"
+                            data-channel-select="true"
+                            style="width: 100%; background-color: var(--background); border: 1px solid var(--surface1); color: var(--text); padding: 0.75rem; border-radius: 8px; font-size: 1rem;">
+                            <option value="" data-i18n="config.select_channel">— Kanal auswählen —</option>
+                          </select>
+                          <div class="form-text" style="margin-top: 0.5rem;">
+                            <span data-i18n="config.daily_rec_channel_help">Discord-Kanal für tägliche Empfehlungen aus deiner Jellyfin-Bibliothek</span>
+                          </div>
+                        </div>
+
+                        <div class="form-group" style="margin-top: 1rem;">
+                          <label for="DAILY_RECOMMENDATION_TIME" style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.daily_rec_time_label">Uhrzeit (HH:MM)</label>
+                          <input type="time" id="DAILY_RECOMMENDATION_TIME" name="DAILY_RECOMMENDATION_TIME" style="width: 100%; max-width: 150px; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--surface1); background-color: var(--surface1); color: var(--text); font-size: 1rem;" />
+                          <div class="form-text" style="margin-top: 0.5rem;" data-i18n="config.daily_rec_time_help">
+                            Exact time of day for the daily recommendation (e.g. 20:00). When set, the interval is ignored. (The dashboard always uses 24h format internally. TIME_FORMAT only affects how the bot displays times in Discord.)
+                          </div>
+                        </div>
+
+                        <div class="form-group" style="margin-top: 1rem;">
+                          <label for="DAILY_RECOMMENDATION_INTERVAL" style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.daily_rec_interval_label">Interval (minutes) – fallback when no time is set</label>
+                          <input type="number" id="DAILY_RECOMMENDATION_INTERVAL" name="DAILY_RECOMMENDATION_INTERVAL" placeholder="1440" min="1" max="525600" style="width: 100%; max-width: 150px; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--surface1); background-color: var(--surface1); color: var(--text); font-size: 1rem;" />
+                          <div class="form-text" style="margin-top: 0.5rem;" data-i18n="config.daily_rec_interval_help">
+                            Intervall in Minuten (Standard: 1440 = 24h)
+                          </div>
+                        </div>
+
+                        <div style="margin-top: 1rem;">
+                          <button type="button" id="test-daily-recommendation-btn" class="btn btn-secondary" style="padding: 0.75rem 1rem; display: inline-flex; align-items: center; gap: 0.5rem;">
+                            <i class="bi bi-stars"></i> <span data-i18n="config.daily_rec_test">Empfehlung testen</span>
+                          </button>
+                          <span id="test-daily-recommendation-status" style="margin-left: 1rem; font-size: 0.9rem;"></span>
+                        </div>
+                      </div>
+
+                      <!-- Cleanup Advisor Section -->
+                      <div class="form-group" style="margin-top: 2rem; padding: 1rem; background-color: var(--surface0); border-radius: 8px; border-left: 4px solid var(--peach);">
+                        <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; margin-bottom: 1rem;">
+                          <input type="checkbox" id="CLEANUP_ADVISOR_ENABLED" name="CLEANUP_ADVISOR_ENABLED" />
+                          <strong data-i18n="config.cleanup_advisor_title">Enable Cleanup Advisor</strong>
+                        </label>
+                        <div class="form-text" style="margin-bottom: 1rem;">
+                          <span data-i18n="config.cleanup_advisor_desc">Weekly admin-channel post listing movies that haven't been watched in a long time, to help free up storage. Movies only.</span>
+                        </div>
+
+                        <div class="form-group" style="margin-top: 1rem;">
+                          <label for="CLEANUP_ADVISOR_CHANNEL_ID" style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.cleanup_channel">Channel</label>
+                          <select
+                            id="CLEANUP_ADVISOR_CHANNEL_ID"
+                            name="CLEANUP_ADVISOR_CHANNEL_ID"
+                            class="form-select channel-select"
+                            data-channel-select="true"
+                            style="width: 100%; background-color: var(--background); border: 1px solid var(--surface1); color: var(--text); padding: 0.75rem; border-radius: 8px; font-size: 1rem;">
+                            <option value="" data-i18n="config.select_channel">— Kanal auswählen —</option>
+                          </select>
+                        </div>
+
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem;">
+                          <div class="form-group" style="margin: 0;">
+                            <label for="CLEANUP_ADVISOR_DAY" style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.cleanup_day">Day of week</label>
+                            <select id="CLEANUP_ADVISOR_DAY" name="CLEANUP_ADVISOR_DAY" style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--surface1); background-color: var(--surface1); color: var(--text); font-size: 1rem; box-sizing: border-box;">
+                              <option value="monday" data-i18n="config.weekday_monday">Monday</option>
+                              <option value="tuesday" data-i18n="config.weekday_tuesday">Tuesday</option>
+                              <option value="wednesday" data-i18n="config.weekday_wednesday">Wednesday</option>
+                              <option value="thursday" data-i18n="config.weekday_thursday">Thursday</option>
+                              <option value="friday" data-i18n="config.weekday_friday">Friday</option>
+                              <option value="saturday" data-i18n="config.weekday_saturday">Saturday</option>
+                              <option value="sunday" selected data-i18n="config.weekday_sunday">Sunday</option>
+                            </select>
+                          </div>
+                          <div class="form-group" style="margin: 0;">
+                            <label for="CLEANUP_ADVISOR_TIME" style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.cleanup_time">Time (HH:MM)</label>
+                            <input type="time" id="CLEANUP_ADVISOR_TIME" name="CLEANUP_ADVISOR_TIME" style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--surface1); background-color: var(--surface1); color: var(--text); font-size: 1rem; box-sizing: border-box;" />
+                          </div>
+                        </div>
+
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem;">
+                          <div class="form-group" style="margin: 0;">
+                            <label for="CLEANUP_MIN_AGE_DAYS" style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.cleanup_min_age">Min. age in library (days)</label>
+                            <input type="number" id="CLEANUP_MIN_AGE_DAYS" name="CLEANUP_MIN_AGE_DAYS" placeholder="365" min="1" style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--surface1); background-color: var(--surface1); color: var(--text); font-size: 1rem; box-sizing: border-box;" />
+                          </div>
+                          <div class="form-group" style="margin: 0;">
+                            <label for="CLEANUP_MAX_PLAYCOUNT" style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.cleanup_max_play">Max. play count</label>
+                            <input type="number" id="CLEANUP_MAX_PLAYCOUNT" name="CLEANUP_MAX_PLAYCOUNT" placeholder="1" min="0" style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--surface1); background-color: var(--surface1); color: var(--text); font-size: 1rem; box-sizing: border-box;" />
+                          </div>
+                        </div>
+
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem;">
+                          <div class="form-group" style="margin: 0;">
+                            <label for="CLEANUP_MIN_DAYS_SINCE_PLAYED" style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.cleanup_since_played">Min. days since last play</label>
+                            <input type="number" id="CLEANUP_MIN_DAYS_SINCE_PLAYED" name="CLEANUP_MIN_DAYS_SINCE_PLAYED" placeholder="180" min="1" style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--surface1); background-color: var(--surface1); color: var(--text); font-size: 1rem; box-sizing: border-box;" />
+                          </div>
+                          <div class="form-group" style="margin: 0;">
+                            <label for="CLEANUP_MAX_RESULTS" style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.cleanup_max_results">Max. results per post</label>
+                            <input type="number" id="CLEANUP_MAX_RESULTS" name="CLEANUP_MAX_RESULTS" placeholder="25" min="1" max="50" style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--surface1); background-color: var(--surface1); color: var(--text); font-size: 1rem; box-sizing: border-box;" />
+                          </div>
+                        </div>
+
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem;">
+                          <div class="form-group" style="margin: 0;">
+                            <label for="CLEANUP_FETCH_TIMEOUT_PRESET" style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.cleanup_timeout_label">Fetch timeout</label>
+                            <select id="CLEANUP_FETCH_TIMEOUT_PRESET" style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--surface1); background-color: var(--surface1); color: var(--text); font-size: 1rem; box-sizing: border-box;">
+                              <option value="30" data-i18n="config.cleanup_timeout_preset_small">Small library (~500 titles) — 30s</option>
+                              <option value="60" selected data-i18n="config.cleanup_timeout_preset_medium">Medium library (~2000 titles) — 60s</option>
+                              <option value="120" data-i18n="config.cleanup_timeout_preset_large">Large library (~6000 titles) — 120s</option>
+                              <option value="custom" data-i18n="config.cleanup_timeout_preset_custom">Custom…</option>
+                            </select>
+                            <small style="display: block; margin-top: 0.4rem; color: var(--subtext0); font-size: 0.85em;" data-i18n="config.cleanup_timeout_help">Higher values prevent timeouts on large libraries but may delay the run.</small>
+                          </div>
+                          <div class="form-group" id="CLEANUP_FETCH_TIMEOUT_CUSTOM_WRAP" style="margin: 0; display: none;">
+                            <label for="CLEANUP_FETCH_TIMEOUT_SECONDS" style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.cleanup_timeout_custom_label">Custom timeout (seconds)</label>
+                            <input type="number" id="CLEANUP_FETCH_TIMEOUT_SECONDS" name="CLEANUP_FETCH_TIMEOUT_SECONDS" placeholder="60" min="5" max="600" style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid var(--surface1); background-color: var(--surface1); color: var(--text); font-size: 1rem; box-sizing: border-box;" />
+                          </div>
+                        </div>
+
+                        <div style="margin-top: 1rem;">
+                          <button type="button" id="test-cleanup-advisor-btn" class="btn btn-secondary" style="padding: 0.75rem 1rem; display: inline-flex; align-items: center; gap: 0.5rem;">
+                            <i class="bi bi-trash"></i> <span data-i18n="config.cleanup_test">Cleanup-Vorschlag jetzt senden</span>
+                          </button>
+                          <span id="test-cleanup-advisor-status" style="margin-left: 1rem; font-size: 0.9rem;"></span>
+                        </div>
+                      </div>
+
+                      <!-- Discord Embed Colors Section -->
+
+
+                      <!-- Language Section -->
+                              <div class="form-group">
+                          <label for="app-language" style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.language_label">Language</label>
+                          <select id="app-language" name="LANGUAGE" style="width: 100%; max-width: 300px; background-color: #1e1e2e; border: 1px solid var(--surface1); color: var(--text); padding: 0.75rem; border-radius: 8px; font-size: 1rem;">
+                            <!-- Languages will be populated dynamically -->
+                          </select>
+                          <div class="form-text" style="margin-top: 0.5rem;">
+                            <span data-i18n="config.language_help">Select the language for the Questorr dashboard.</span>
+                          </div>
+                        </div>
+                      
+                      <!-- Notification Title Customization -->
+                      <div class="form-group" style="margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--surface1);">
+                        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.6rem;">
+                          <div style="font-size: 0.78rem; font-weight: 700; color: var(--subtext0); letter-spacing: 0.05em; text-transform: uppercase; font-family: 'Share Tech Mono', monospace;" data-i18n="config.notif_titles_title">Notification Titles</div>
+                          <button type="button" class="btn btn-secondary collapsible-btn" style="font-size:0.75rem;padding:0.2rem 0.65rem;" data-collapse-target="notif-titles-body" data-open="false" data-i18n-open="config.show_less" data-i18n-closed="config.show_more">Mehr anzeigen</button>
+                        </div>
+                        <div id="notif-titles-body" class="collapsible-body collapsible-closed" style="display:none !important;">
+                        <div style="font-size: 0.85rem; color: var(--subtext0); margin-bottom: 1.25rem;" data-i18n="config.notif_titles_desc">Customize the title line of each Discord notification. Leave empty to use the default for the selected Bot Language.</div>
+
+                        <div style="display: grid; gap: 0.6rem;">
+
+                          <label style="font-size: 0.82rem; color: var(--subtext0);" data-i18n="config.notif_media_pending">New Request</label>
+                          <input type="text" id="NOTIF_TITLE_MEDIA_PENDING" name="NOTIF_TITLE_MEDIA_PENDING" class="form-control" placeholder="New Request – Pending Approval" data-i18n="config.notif_ph_media_pending" data-i18n-attr="placeholder" style="margin-bottom: 0.5rem;" />
+
+                          <label style="font-size: 0.82rem; color: var(--subtext0);" data-i18n="config.notif_media_approved">Request Approved</label>
+                          <input type="text" id="NOTIF_TITLE_MEDIA_APPROVED" name="NOTIF_TITLE_MEDIA_APPROVED" class="form-control" placeholder="Request Approved" data-i18n="config.notif_ph_media_approved" data-i18n-attr="placeholder" style="margin-bottom: 0.5rem;" />
+
+                          <label style="font-size: 0.82rem; color: var(--subtext0);" data-i18n="config.notif_media_auto_approved">Request Auto-Approved</label>
+                          <input type="text" id="NOTIF_TITLE_MEDIA_AUTO_APPROVED" name="NOTIF_TITLE_MEDIA_AUTO_APPROVED" class="form-control" placeholder="Request Auto-Approved" data-i18n="config.notif_ph_media_auto_approved" data-i18n-attr="placeholder" style="margin-bottom: 0.5rem;" />
+
+                          <label style="font-size: 0.82rem; color: var(--subtext0);" data-i18n="config.notif_media_available">Now Available</label>
+                          <input type="text" id="NOTIF_TITLE_MEDIA_AVAILABLE" name="NOTIF_TITLE_MEDIA_AVAILABLE" class="form-control" placeholder="Now Available!" data-i18n="config.notif_ph_media_available" data-i18n-attr="placeholder" style="margin-bottom: 0.5rem;" />
+
+                          <label style="font-size: 0.82rem; color: var(--subtext0);" data-i18n="config.notif_media_declined">Request Declined</label>
+                          <input type="text" id="NOTIF_TITLE_MEDIA_DECLINED" name="NOTIF_TITLE_MEDIA_DECLINED" class="form-control" placeholder="Request Declined" data-i18n="config.notif_ph_media_declined" data-i18n-attr="placeholder" style="margin-bottom: 0.5rem;" />
+
+                          <label style="font-size: 0.82rem; color: var(--subtext0);" data-i18n="config.notif_media_failed">Download Failed</label>
+                          <input type="text" id="NOTIF_TITLE_MEDIA_FAILED" name="NOTIF_TITLE_MEDIA_FAILED" class="form-control" placeholder="Download Failed" data-i18n="config.notif_ph_media_failed" data-i18n-attr="placeholder" style="margin-bottom: 0.5rem;" />
+
+                          <label style="font-size: 0.82rem; color: var(--subtext0);" data-i18n="config.notif_issue_created">Issue Reported</label>
+                          <input type="text" id="NOTIF_TITLE_ISSUE_CREATED" name="NOTIF_TITLE_ISSUE_CREATED" class="form-control" placeholder="Issue Reported" data-i18n="config.notif_ph_issue_created" data-i18n-attr="placeholder" style="margin-bottom: 0.5rem;" />
+
+                          <label style="font-size: 0.82rem; color: var(--subtext0);" data-i18n="config.notif_issue_comment">Issue Comment</label>
+                          <input type="text" id="NOTIF_TITLE_ISSUE_COMMENT" name="NOTIF_TITLE_ISSUE_COMMENT" class="form-control" placeholder="Issue Comment" data-i18n="config.notif_ph_issue_comment" data-i18n-attr="placeholder" style="margin-bottom: 0.5rem;" />
+
+                          <label style="font-size: 0.82rem; color: var(--subtext0);" data-i18n="config.notif_issue_resolved">Issue Resolved</label>
+                          <input type="text" id="NOTIF_TITLE_ISSUE_RESOLVED" name="NOTIF_TITLE_ISSUE_RESOLVED" class="form-control" placeholder="Issue Resolved" data-i18n="config.notif_ph_issue_resolved" data-i18n-attr="placeholder" style="margin-bottom: 0.5rem;" />
+
+                          <label style="font-size: 0.82rem; color: var(--subtext0);" data-i18n="config.notif_issue_reopened">Issue Reopened</label>
+                          <input type="text" id="NOTIF_TITLE_ISSUE_REOPENED" name="NOTIF_TITLE_ISSUE_REOPENED" class="form-control" placeholder="Issue Reopened" data-i18n="config.notif_ph_issue_reopened" data-i18n-attr="placeholder" style="margin-bottom: 0.5rem;" />
+
+                          <label style="font-size: 0.82rem; color: var(--subtext0);" data-i18n="config.notif_daily_random">Daily Random Pick</label>
+                          <input type="text" id="NOTIF_TITLE_DAILY_RANDOM" name="NOTIF_TITLE_DAILY_RANDOM" class="form-control" placeholder="Today's Random Pick" data-i18n="config.notif_ph_daily_random" data-i18n-attr="placeholder" style="margin-bottom: 0.5rem;" />
+
+                          <label style="font-size: 0.82rem; color: var(--subtext0);" data-i18n="config.notif_daily_recommendation">Daily Recommendation</label>
+                          <input type="text" id="NOTIF_TITLE_DAILY_RECOMMENDATION" name="NOTIF_TITLE_DAILY_RECOMMENDATION" class="form-control" placeholder="Today's Recommendation from your Library" data-i18n="config.notif_ph_daily_recommendation" data-i18n-attr="placeholder" style="margin-bottom: 0.5rem;" />
+
+                          <label style="font-size: 0.82rem; color: var(--subtext0);" data-i18n="config.notif_jellyfin_new">Added to Library (non-Seerr)</label>
+                          <input type="text" id="NOTIF_TITLE_JELLYFIN_NEW" name="NOTIF_TITLE_JELLYFIN_NEW" class="form-control" placeholder="Added to the Library" data-i18n="config.notif_ph_jellyfin_new" data-i18n-attr="placeholder" style="margin-bottom: 0.5rem;" />
+
+                        </div>
+                      </div>
+
+                      
+                      <!-- Per-Event Notification Buttons -->
+                      <div class="form-group" style="margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--surface1);">
+                        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.6rem;">
+                          <div style="font-size: 0.78rem; font-weight: 700; color: var(--subtext0); letter-spacing: 0.05em; text-transform: uppercase; font-family: 'Share Tech Mono', monospace;" data-i18n="config.notif_buttons_per_event_title">Buttons per Notification</div>
+                          <button type="button" class="btn btn-secondary collapsible-btn" style="font-size:0.75rem;padding:0.2rem 0.65rem;" data-collapse-target="notif-buttons-body" data-open="false" data-i18n-open="config.show_less" data-i18n-closed="config.show_more">Mehr anzeigen</button>
+                        </div>
+                        <div id="notif-buttons-body" class="collapsible-body collapsible-closed" style="display:none !important;">
+                        <div style="font-size: 0.85rem; color: var(--subtext0); margin-bottom: 0.5rem;" data-i18n="config.notif_buttons_per_event_desc">Define which buttons appear for each event. Leave empty to use the global button settings above.</div>
+                        <div style="font-size: 0.78rem; color: var(--subtext0); margin-bottom: 1rem; padding: 0.4rem 0.6rem; background: rgba(137, 180, 250, 0.08); border-left: 2px solid var(--blue); border-radius: 3px;" data-i18n="config.notif_buttons_per_event_dm_hint">Channel row = buttons posted in the Discord channel. DM row = buttons in the direct message to the requester. Leave the DM row empty if an event should have no buttons in DM.</div>
+                        <div style="overflow-x: auto;">
+                          <table style="width: 100%; border-collapse: collapse; font-size: 0.8rem; font-family: 'Share Tech Mono', monospace;">
+                            <thead>
+                              <tr style="border-bottom: 1px solid var(--surface1); color: var(--subtext0);">
+                                <th style="text-align: left; padding: 0.4rem 0.5rem; font-weight: 600;" data-i18n="config.notif_btn_col_event">Event</th>
+                                <th style="text-align: center; padding: 0.4rem 0.5rem; font-weight: 600;" data-i18n="config.notif_btn_col_variant">Variant</th>
+                                <th style="text-align: center; padding: 0.4rem 0.5rem;">Seerr</th>
+                                <th style="text-align: center; padding: 0.4rem 0.5rem;">Watch</th>
+                                <th style="text-align: center; padding: 0.4rem 0.5rem;">Ltrbxd</th>
+                                <th style="text-align: center; padding: 0.4rem 0.5rem;">IMDb</th>
+                                <th style="text-align: center; padding: 0.4rem 0.5rem;">Test</th>
+                              </tr>
+                            </thead>
+                            <tbody id="notif-buttons-table-body">
+                            </tbody>
+                          </table>
+                        </div>
+                        <div style="margin-top: 0.75rem; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                          <button type="button" id="reset-notif-buttons-btn" class="btn btn-secondary" style="font-size: 0.8rem; padding: 0.3rem 0.75rem;" data-i18n="config.notif_buttons_reset">↺ Reset to defaults</button>
+                          <span style="font-size: 0.78rem; color: var(--subtext0);" data-i18n="config.notif_buttons_reset_hint">Resets all rows to the Standard-Buttons above.</span>
+                        </div>
+                      </div>
+                        </div>
+                        
+                      
+
+                        </div>
+                      <div class="form-group" style="margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--surface1);">
+                        <label for="bot-language" style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.bot_language_label">Bot Language</label>
+                        <select id="bot-language" name="BOT_LANGUAGE" style="width: 100%; max-width: 300px; background-color: #1e1e2e; border: 1px solid var(--surface1); color: var(--text); padding: 0.75rem; border-radius: 8px; font-size: 1rem;">
+                          <!-- Languages populated dynamically by populateLanguageSelectors() in script.js -->
+                        </select>
+                        <div class="form-text" style="margin-top: 0.5rem;">
+                          <span data-i18n="config.bot_language_help">Language for Discord notifications, bot messages and button labels.</span>
+                        </div>
+                      </div>
+
+                      <div class="form-group" style="margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--surface1);">
+                        <label for="DATE_FORMAT" style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.date_format_label">Date Format</label>
+                        <select id="DATE_FORMAT" name="DATE_FORMAT" style="width: 100%; max-width: 300px; background-color: #1e1e2e; border: 1px solid var(--surface1); color: var(--text); padding: 0.75rem; border-radius: 8px; font-size: 1rem;">
+                          <option value="auto" data-i18n="config.date_format_auto">Auto (based on Bot Language)</option>
+                          <option value="dd.mm.yyyy">dd.mm.yyyy (07.05.2026)</option>
+                          <option value="yyyy-mm-dd">yyyy-mm-dd (2026-05-07)</option>
+                          <option value="mm/dd/yyyy">mm/dd/yyyy (05/07/2026)</option>
+                        </select>
+                        <div class="form-text" style="margin-top: 0.5rem;">
+                          <span data-i18n="config.date_format_help">Date display format used in /history, /upcoming, and /watchlist embeds.</span>
+                        </div>
+                      </div>
+
+                      <div class="form-group" style="margin-top: 1.5rem;">
+                        <label for="TIME_FORMAT" style="display: block; margin-bottom: 0.5rem; font-weight: 600;" data-i18n="config.time_format_label">Time Format</label>
+                        <select id="TIME_FORMAT" name="TIME_FORMAT" style="width: 100%; max-width: 300px; background-color: #1e1e2e; border: 1px solid var(--surface1); color: var(--text); padding: 0.75rem; border-radius: 8px; font-size: 1rem;">
+                          <option value="auto" data-i18n="config.time_format_auto">Auto (based on Bot Language)</option>
+                          <option value="24h" data-i18n="config.time_format_24h">24-hour (20:30)</option>
+                          <option value="12h" data-i18n="config.time_format_12h">12-hour (8:30 PM)</option>
+                        </select>
+                        <div class="form-text" style="margin-top: 0.5rem;">
+                          <span data-i18n="config.time_format_help">Time-of-day display format. "Auto" picks 24h for German/Swedish and 12h (AM/PM) for English.</span>
+                        </div>
+                      </div>
+
+                      <!-- Config Export / Import -->
+                      <div class="form-group" style="margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--surface1);">
+                        <div style="font-size: 0.78rem; font-weight: 700; color: var(--subtext0); letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 0.6rem; font-family: 'Share Tech Mono', monospace;" data-i18n="config.export_import_title">Config Export / Import</div>
+                        <div style="font-size: 0.85rem; color: var(--subtext0); margin-bottom: 1rem;" data-i18n="config.export_import_desc">Download your current configuration as a backup, or restore it from a previously exported file. API keys are masked in the export — they will not be overwritten on import.</div>
+                        <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center;">
+                          <a id="export-config-btn" href="/api/config/export" download style="display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.9rem; font-size: 0.9rem; text-decoration: none;" class="btn btn-secondary">
+                            <i class="bi bi-download"></i> <span data-i18n="config.export_config">Export Config</span>
+                          </a>
+                          <label class="btn btn-secondary" style="display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.9rem; font-size: 0.9rem; cursor: pointer; margin: 0;">
+                            <i class="bi bi-upload"></i> <span data-i18n="config.import_config">Import Config</span>
+                            <input type="file" id="import-config-input" accept=".json" style="display: none;" />
+                          </label>
+                          <span id="import-config-status" style="font-size: 0.9rem;"></span>
+                        </div>
+                      </div>
+                    </fieldset>
+                  </div>
+
+                </form>
+
+                <!-- Statistics Pane (outside form — read-only) -->
+                <div id="config-pane-stats" class="config-pane">
+                  <fieldset>
+                    <legend data-i18n="config.stats_section">Statistics</legend>
+
+                    <!-- Summary Cards -->
+                    <div id="stats-summary" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; margin-bottom: 1.5rem;">
+                      <div class="stats-card" style="padding: 1rem; background: var(--surface0); border-radius: 8px; text-align: center;">
+                        <div style="font-size: 1.8rem; font-weight: 700; color: var(--teal);" id="stats-total-commands">0</div>
+                        <div style="font-size: 0.8rem; color: var(--subtext0);" data-i18n="config.stats_total_commands">Total Commands</div>
+                      </div>
+                      <div class="stats-card" style="padding: 1rem; background: var(--surface0); border-radius: 8px; text-align: center;">
+                        <div style="font-size: 1.8rem; font-weight: 700; color: var(--blue);" id="stats-total-users">0</div>
+                        <div style="font-size: 0.8rem; color: var(--subtext0);" data-i18n="config.stats_total_users">Active Users</div>
+                      </div>
+                      <div class="stats-card" style="padding: 1rem; background: var(--surface0); border-radius: 8px; text-align: center;">
+                        <div style="font-size: 1.8rem; font-weight: 700; color: var(--peach);" id="stats-pending">0</div>
+                        <div style="font-size: 0.8rem; color: var(--subtext0);" data-i18n="config.stats_pending">Pending Requests</div>
+                      </div>
+                      <div class="stats-card" style="padding: 1rem; background: var(--surface0); border-radius: 8px; text-align: center;">
+                        <div style="font-size: 1.8rem; font-weight: 700; color: var(--green);" id="stats-cache-rate">0%</div>
+                        <div style="font-size: 0.8rem; color: var(--subtext0);" data-i18n="config.stats_cache_hit">Cache Hit Rate</div>
+                      </div>
+                    </div>
+
+                    <!-- Command Breakdown -->
+                    <div style="margin-bottom: 1.5rem;">
+                      <h4 style="color: var(--text); margin-bottom: 0.75rem;" data-i18n="config.stats_commands_title">Command Usage</h4>
+                      <div id="stats-command-bars" style="display: flex; flex-direction: column; gap: 0.5rem;"></div>
+                    </div>
+
+                    <!-- Top Users -->
+                    <div style="margin-bottom: 1.5rem;">
+                      <h4 style="color: var(--text); margin-bottom: 0.75rem;" data-i18n="config.stats_users_title">Top Users</h4>
+                      <div id="stats-top-users" style="display: flex; flex-direction: column; gap: 0.4rem;"></div>
+                    </div>
+
+                    <!-- Library & Request Insights -->
+                    <div style="margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--surface1);">
+                      <h4 style="color: var(--text); margin-bottom: 0.75rem;" data-i18n="config.stats_insights_title">Library &amp; Request Insights</h4>
+                      <div style="display: flex; gap: 0.5rem; align-items: center; margin-bottom: 1rem;">
+                        <button type="button" id="stats-insights-load-btn" class="btn btn-secondary" style="font-size: 0.85rem;">
+                          <i class="bi bi-graph-up"></i> <span data-i18n="config.stats_insights_load">Load Insights</span>
+                        </button>
+                        <button type="button" id="stats-insights-refresh-btn" class="btn btn-secondary" style="font-size: 0.85rem;" title="Umgeht den 5-Min-Cache und holt frische Daten direkt von Jellyfin/Seerr" data-i18n="config.stats_insights_refresh_title" data-i18n-attr="title">
+                          <i class="bi bi-arrow-clockwise"></i> <span data-i18n="config.stats_insights_refresh">Refresh</span>
+                        </button>
+                        <span id="stats-insights-status" style="font-size: 0.85rem; color: var(--subtext0);"></span>
+                      </div>
+
+                      <!-- Library cards -->
+                      <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-bottom: 1rem;">
+                        <div class="stats-card" style="padding: 1rem; background: var(--surface0); border-radius: 8px; text-align: center;">
+                          <div style="font-size: 1.6rem; font-weight: 700; color: var(--mauve);" id="stats-lib-movies">–</div>
+                          <div style="font-size: 0.8rem; color: var(--subtext0);" data-i18n="config.stats_lib_movies">Movies</div>
+                        </div>
+                        <div class="stats-card" style="padding: 1rem; background: var(--surface0); border-radius: 8px; text-align: center;">
+                          <div style="font-size: 1.6rem; font-weight: 700; color: var(--mauve);" id="stats-lib-series">–</div>
+                          <div style="font-size: 0.8rem; color: var(--subtext0);" data-i18n="config.stats_lib_series">Series</div>
+                        </div>
+                        <div class="stats-card" style="padding: 1rem; background: var(--surface0); border-radius: 8px; text-align: center;">
+                          <div style="font-size: 1.6rem; font-weight: 700; color: var(--mauve);" id="stats-lib-runtime">–</div>
+                          <div style="font-size: 0.8rem; color: var(--subtext0);" data-i18n="config.stats_lib_runtime">Total runtime — Movies + Series (h)</div>
+                        </div>
+                      </div>
+
+                      <!-- Top library genres -->
+                      <div style="margin-bottom: 1.25rem;">
+                        <div style="font-weight: 600; margin-bottom: 0.5rem; color: var(--text);" data-i18n="config.stats_lib_top_genres">Top genres in library</div>
+                        <div id="stats-lib-genres" style="display: flex; flex-direction: column; gap: 0.4rem;">
+                          <div style="font-size: 0.85rem; color: var(--subtext0);" data-i18n="config.stats_insights_no_data">No data yet — click "Load Insights".</div>
+                        </div>
+                      </div>
+
+                      <!-- Lifecycle -->
+                      <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; margin-bottom: 1.25rem;">
+                        <div class="stats-card" style="padding: 1rem; background: var(--surface0); border-radius: 8px; text-align: center;">
+                          <div style="font-size: 1.6rem; font-weight: 700; color: var(--yellow);" id="stats-lc-pending">–</div>
+                          <div style="font-size: 0.8rem; color: var(--subtext0);" data-i18n="config.stats_lc_pending">⌀ Pending → Approved (h)</div>
+                        </div>
+                        <div class="stats-card" style="padding: 1rem; background: var(--surface0); border-radius: 8px; text-align: center;">
+                          <div style="font-size: 1.6rem; font-weight: 700; color: var(--yellow);" id="stats-lc-available">–</div>
+                          <div style="font-size: 0.8rem; color: var(--subtext0);" data-i18n="config.stats_lc_available">⌀ Approved → Available (h)</div>
+                        </div>
+                      </div>
+
+                      <!-- Top genres in requests -->
+                      <div>
+                        <div style="font-weight: 600; margin-bottom: 0.5rem; color: var(--text);" data-i18n="config.stats_req_top_genres">Top genres in requests</div>
+                        <div id="stats-req-genres" style="display: flex; flex-direction: column; gap: 0.4rem;">
+                          <div style="font-size: 0.85rem; color: var(--subtext0);" data-i18n="config.stats_insights_no_data">No data yet — click "Load Insights".</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Reset Button -->
+                    <div style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--surface1);">
+                      <button type="button" id="stats-reset-btn" class="btn btn-danger" style="font-size: 0.85rem;">
+                        <i class="bi bi-trash"></i> <span data-i18n="config.stats_reset">Reset Statistics</span>
+                      </button>
+                    </div>
+                  </fieldset>
+                </div>
+
+              </div>
+          </div>
+
+          </div>
+        </section>
+      </main>
+
+      <!-- About Page (Independent) -->
+          <div id="about-page" class="about-page" style="display: none;">
+            <div class="about-content">
+              <h2 data-i18n="about.title">About Questorr</h2>
+              <p class="about-description" data-i18n="about.description">
+                Questorr is a self-hosted bridge between your Jellyfin media server and Discord. It connects Jellyfin and Seerr so your community can search, request and track media — all without leaving Discord.
+              </p>
+
+              <div class="features-list">
+                <h3 class="features-title" data-i18n="about.features_title">Features</h3>
+                <ul>
+                  <!-- Bot Commands -->
+                  <li><i class="bi bi-search"></i><div data-i18n="about.feature_search"><code>/search &lt;title&gt;</code> Search for movies and TV shows with auto-suggestions. A rich embed with poster, description, rating and genre is shown — request directly from the embed. For TV shows, you can select individual seasons.</div></li>
+                  <li><i class="bi bi-send-fill"></i><div data-i18n="about.feature_request"><code>/request &lt;title&gt;</code> Instantly send a media request to Seerr. For TV shows, all seasons are requested automatically. Optionally configure tag, server and quality profile selection.</div></li>
+                  <li><i class="bi bi-fire"></i><div data-i18n="about.feature_trending"><code>/trending</code> Browse the week's most popular movies and TV shows from TMDB — discover what's hot right now and request directly.</div></li>
+                  <li><i class="bi bi-patch-question-fill"></i><div data-i18n="about.feature_status"><code>/status &lt;title&gt;</code> Check the current <strong style="color: var(--blue);">Seerr request status</strong> of any title in Discord — with poster, summary, genre, runtime, rating and age rating. Shows a Request button if not yet requested.</div></li>
+                  <li><i class="bi bi-shuffle"></i><div data-i18n="about.feature_random"><code>/random movie</code> or <code>/random series</code> — get a <strong style="color: var(--blue);">random suggestion</strong> from your Jellyfin library with poster, summary, genre, runtime, rating and Watch Now button.</div></li>
+                  <li><i class="bi bi-flag-fill"></i><div data-i18n="about.feature_report"><code>/report movie</code> or <code>/report series</code> — <strong style="color: var(--blue);">report a problem</strong> (audio, video, subtitle…) with a Jellyfin title. Opens a Seerr issue, posts it to the admin channel, and DMs the reporter when an admin resolves it (with their comment). Suggestions come only from your Jellyfin library; can be toggled off in settings.</div></li>
+                  <li><i class="bi bi-list-check"></i><div data-i18n="about.feature_watchlist"><code>/watchlist</code> View recent <strong style="color: var(--blue);">Seerr requests</strong> directly in Discord. Filter by all, mine, pending or available — mapped users see their own requests.</div></li>
+                  <li><i class="bi bi-card-checklist"></i><div data-i18n="about.feature_queue"><code>/queue</code> Track the status of <strong style="color: var(--blue);">your own requests</strong> — grouped by stage (waiting for approval, downloading, available, declined, failed). Backfills older requests and resolves real titles. Also available as the "My Requests" button in the /help wizard.</div></li>
+                  <li><i class="bi bi-bell"></i><div data-i18n="about.feature_subscribe"><code>/subscribe</code> <strong style="color: var(--blue);">Subscribe to a series</strong> and get a DM when a new season appears on Jellyfin. <code>/subscribe remove</code> unsubscribes, <code>/subscribe list</code> shows your subscriptions, and <code>/subscribe weekly</code> opts into a personalised weekly recommendation DM (based on your watch history). Also available as the "Subscribe" button in the /help wizard.</div></li>
+                  <li><i class="bi bi-calendar-event"></i><div data-i18n="about.feature_upcoming"><code>/upcoming</code> Browse <strong style="color: var(--blue);">upcoming releases</strong> from TMDB — movies and TV shows that haven't aired yet. Filter by type and see release dates at a glance.</div></li>
+                  <li><i class="bi bi-clock-history"></i><div data-i18n="about.feature_history"><code>/history</code> See what was <strong style="color: var(--blue);">recently added</strong> to your Jellyfin library. Filter by movies or series — great for catching up on new content.</div></li>
+                  <li><i class="bi bi-magic"></i><div data-i18n="about.feature_foryou"><code>/foryou</code> Get <strong style="color: var(--blue);">personalised recommendations</strong> based on your Jellyfin watch history. Aggregates TMDB similarities across 5 random seeds from your recently played content, surfacing titles with the highest combined frequency × rating. Optional <code>filter</code> parameter to limit results to library-only.</div></li>
+                  <li><i class="bi bi-stars"></i><div data-i18n="about.feature_recommend"><code>/recommend &lt;title&gt;</code> Get <strong style="color: var(--blue);">personalized recommendations</strong> based on any movie or TV show. Shows 5 similar titles with TMDB ratings and Jellyfin availability status — with Watch Now buttons for content already in your library.</div></li>
+                  <li><i class="bi bi-compass-fill"></i><div data-i18n="about.feature_discover"><code>/discover</code> Explore movies and TV shows by <strong style="color: var(--blue);">genre, year and minimum rating</strong>. Results show Jellyfin availability — perfect for "I want to watch something but don't know what" moments.<br><strong style="color: var(--blue);">Options:</strong> <code>type</code> (required), <code>genre</code> (optional, autocomplete), <code>year</code> (optional), <code>rating</code> (optional).</div></li>
+                  <li><i class="bi bi-collection-fill"></i><div data-i18n="about.feature_collection"><code>/collection &lt;title&gt;</code> View all movies in a <strong style="color: var(--blue);">franchise or collection</strong> (e.g. Lord of the Rings, Marvel). Shows which parts are available on Jellyfin with Watch Now buttons.</div></li>
+                  <li><i class="bi bi-person-badge-fill"></i><div data-i18n="about.feature_cast"><code>/cast &lt;name&gt;</code> Browse an actor's <strong style="color: var(--blue);">filmography</strong> with character names, ratings and Jellyfin availability. Sorted by popularity — autocomplete suggests actors with their known roles.</div></li>
+                  <li><i class="bi bi-diagram-2-fill"></i><div data-i18n="about.feature_similar"><code>/similar &lt;title&gt;</code> Find <strong style="color: var(--blue);">similar titles</strong> based on genre and keywords — a different algorithm than <code>/recommend</code>. Shows availability status and Watch Now buttons.</div></li>
+                  <li><i class="bi bi-shield-fill-check"></i><div data-i18n="about.feature_content_rating"><strong style="color: var(--blue);">Content ratings</strong> (FSK, MPAA) are shown in search embeds — configurable by country. Know if a title is age-appropriate before requesting.</div></li>
+                  <li><i class="bi bi-tv-fill"></i><div data-i18n="about.feature_providers"><strong style="color: var(--blue);">Streaming providers</strong> show where a title is available for streaming (Netflix, Disney+, etc.) — powered by TMDB and JustWatch data.</div></li>
+                  <li><i class="bi bi-play-btn-fill"></i><div data-i18n="about.feature_trailer"><strong style="color: var(--blue);">Trailer buttons</strong> are automatically added to <code>/search</code> and <code>/request</code> embeds when a YouTube trailer is available on TMDB — watch the trailer before requesting.</div></li>
+                  <!-- Notifications & Routing -->
+                  <li><i class="bi bi-bell-fill"></i><div data-i18n="about.feature_notifications">Receive rich Discord notifications for every Seerr event: pending approval, approved, available, declined, failed and issues — each routed to the right channel automatically.</div></li>
+                  <li><i class="bi bi-check2-circle"></i><div data-i18n="about.feature_approve_decline">Admins can <strong style="color: var(--blue);">approve or decline</strong> pending Seerr requests directly from the Discord notification — no need to open the Seerr dashboard.</div></li>
+                  <li><i class="bi bi-diagram-3-fill"></i><div data-i18n="about.feature_routing">Automatically route <strong style="color: var(--blue);">MEDIA_AVAILABLE</strong> notifications to the correct Discord channel based on the Radarr/Sonarr root folder — one channel per library category.</div></li>
+                  <li><i class="bi bi-signpost-split-fill"></i><div data-i18n="about.feature_media_type_routing">Route notifications to different Discord channels based on <strong style="color: var(--blue);">media type</strong> (movies vs series). Configurable alongside root folder and library-based routing.</div></li>
+                  <li><i class="bi bi-chat-left-dots"></i><div data-i18n="about.feature_direct_messages">Users receive a <strong style="color: var(--blue);">private DM</strong> when their requested content becomes available on Jellyfin — so nobody misses the moment their request is ready.</div></li>
+                  <li><i class="bi bi-calendar-heart"></i><div data-i18n="about.feature_daily">Post a <strong style="color: var(--blue);">Daily Random Pick</strong> from TMDB or a <strong style="color: var(--blue);">Daily Recommendation</strong> from your existing Jellyfin library into a Discord channel — great for community engagement.</div></li>
+                  <!-- Enrichment & Customization -->
+                  <li><i class="bi bi-film"></i><div data-i18n="about.feature_databases">Embeds are enriched with data from <strong style="color: var(--blue);">TMDB</strong> and <strong style="color: var(--blue);">OMDb</strong>: posters, backdrops, IMDb ratings, runtime, genre and a direct Watch Now link.</div></li>
+                  <li><i class="bi bi-toggles"></i><div data-i18n="about.feature_button_toggles">Configure which notification buttons (View on Seerr, Watch Now, Letterboxd, IMDb) appear on Discord embeds — individually togglable in the dashboard.</div></li>
+                  <li><i class="bi bi-textarea-t"></i><div data-i18n="about.feature_embed_footer">Add a <strong style="color: var(--blue);">custom footer text</strong> to all Discord embeds — perfect for branding, server info or a personal touch.</div></li>
+                  <!-- Administration -->
+                  <li><i class="bi bi-sliders"></i><div data-i18n="about.feature_permissions">Control who can use bot commands via Discord <strong style="color: var(--blue);">role allowlist and blocklist</strong>. Link Discord accounts to Seerr accounts so every request is tracked to the correct user.</div></li>
+                  <li><i class="bi bi-speedometer2"></i><div data-i18n="about.feature_quota">Set a <strong style="color: var(--blue);">per-user request quota</strong> — a rolling 7-day limit on how many requests each user can make through Questorr. Bypass roles and individual unlimited users are configurable; 0 disables it.</div></li>
+                  <li><i class="bi bi-calendar-week"></i><div data-i18n="about.feature_digest"><strong style="color: var(--blue);">Weekly library digest</strong> — an opt-in weekly post listing the movies and series added to your Jellyfin library in the last 7 days. Channel, day and time are configurable; nothing is posted on a quiet week.</div></li>
+                  <li><i class="bi bi-speedometer2"></i><div data-i18n="about.feature_rate_limiting">Per-user <strong style="color: var(--blue);">command rate limiting</strong> prevents Discord API abuse. Configurable commands-per-minute threshold per user.</div></li>
+                  <li><i class="bi bi-download"></i><div data-i18n="about.feature_config_backup"><strong style="color: var(--blue);">Export and import</strong> your entire configuration as JSON. API keys are masked in exports for security — ideal for backups or migrating to a new server.</div></li>
+                  <li><i class="bi bi-phone-fill"></i><div data-i18n="about.feature_dashboard">Configure everything through the <strong style="color: var(--blue);">web dashboard</strong> at port 8282. Fully translated into multiple languages, mobile-responsive, and works on smartphones and tablets.</div></li>
+                  <li><i class="bi bi-heart-pulse-fill"></i><div data-i18n="about.feature_health_check">Built-in <strong style="color: var(--blue);">health-check endpoint</strong> at <code>/api/health</code> for Docker HEALTHCHECK and monitoring tools like Uptime Kuma. Reports bot status, service connectivity and cache stats.</div></li>
+                  <li><i class="bi bi-window-sidebar"></i><div data-i18n="about.feature_widget">Embeddable <strong style="color: var(--blue);">HTML widget</strong> for Homarr, Homepage or Organizr. Shows bot status, uptime, command statistics with per-user breakdown, and start/stop controls — secured by API key.</div></li>
+                </ul>
+              </div>
+
+              <div class="about-cards">
+                <div class="about-card support-card">
+                  <i class="bi bi-heart-fill"></i>
+                  <h3 data-i18n="about.support_title">Support the Project</h3>
+                  <p data-i18n="about.support_description">If you find Questorr useful, consider supporting its development. Every coffee helps during late-night coding sessions!</p>
+                  <a href="https://ko-fi.com/jellyforgedev" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="display:inline-flex;align-items:center;gap:0.5rem;">
+                    <img src="https://storage.ko-fi.com/cdn/cup-border.png" alt="Ko-fi" style="height:1rem;width:auto;">
+                    <span data-i18n="about.buy_coffee">Buy me a Coffee</span>
+                  </a>
+                </div>
+                <div class="about-card contribute-card">
+                  <i class="bi bi-github"></i>
+                  <h3 data-i18n="about.contribute_title">Contribute</h3>
+                  <p data-i18n="about.contribute_description">Questorr is open-source under the AGPL-3.0 license. Contributions, bug reports and feature requests are very welcome — check out the project on GitHub.</p>
+                  <a href="https://github.com/Jellyforge-Dev/Questorr" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" data-i18n="about.view_github">View on GitHub</a>
+                </div>
+                <div class="about-card discord-card">
+                  <i class="bi bi-discord"></i>
+                  <h3 data-i18n="about.discord_title">Join the Community</h3>
+                  <p data-i18n="about.discord_description">Have questions or want to chat with other Questorr users? Join the Jellyforge Discord server.</p>
+                  <a href="https://discord.gg/rXANrXJqVf" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" data-i18n="about.join_discord">Join Discord</a>
+                </div>
+              </div>
+
+              <div class="dev-footer" style="text-align:center;">
+                <p style="text-align:center;">
+                  <span data-i18n="about.footer_thanks">Thank you for using Questorr! Feel free to open a</span>
+                  <a href="https://github.com/Jellyforge-Dev/Questorr/issues" target="_blank" rel="noopener noreferrer" style="color: var(--mauve);" data-i18n="about.footer_issue">GitHub Issue</a>
+                  <span data-i18n="about.footer_feedback">for questions or feedback.</span>
+                </p>
+              </div>
+
+              <div class="version-footer">
+                <p>Questorr <span class="version-number" id="about-version">...</span></p>
+              </div>
+
+            </div>
+          </div>
+
+      <!-- Logs Section -->
+      <section id="logs-section" style="display: none;">
+        <div class="container">
+          <div style="margin-bottom: 1rem; flex-shrink: 0;">
+            <button type="button" id="back-to-config-btn" data-i18n="logs.back_to_config">
+              ← Zurück zur Konfiguration
+            </button>
+          </div>
+
+          <div class="dashboard-header">
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+              <button type="button" class="logs-tab-btn active" data-target="all" data-i18n="logs.all_logs" data-i18n="logs.all_logs">
+                All
+              </button>
+              <button type="button" class="logs-tab-btn" data-target="error" data-i18n="logs.errors" data-i18n="logs.errors">
+                Errors
+              </button>
+              <button type="button" class="logs-tab-btn" data-target="webhook" data-i18n="logs.webhook">
+                Webhook
+              </button>
+              <button type="button" class="logs-tab-btn" data-target="audit" data-i18n="logs.audit">
+                Audit
+              </button>
+              <button type="button" id="refresh-logs-btn" class="logs-tab-btn" title="Refresh logs" data-i18n="logs.refresh" data-i18n-attr="title">
+                <i class="bi bi-arrow-clockwise"></i>
+              </button>
+            </div>
+            <div style="display: flex; align-items: center; gap: 1.5rem;">
+              <!-- Status Indicators -->
+              <div class="status-indicator-container">
+                <div class="status-indicator-item">
+                  <div id="seerr-status-indicator" class="status-dot"></div>
+                  <span>Seerr</span>
+                </div>
+                <div class="status-indicator-item">
+                  <div id="jellyfin-status-indicator" class="status-dot"></div>
+                  <span>Jellyfin</span>
+                </div>
+              </div>
+              <button type="button" id="bot-control-btn-logs" class="btn btn-status btn-danger">
+                <i class="bi bi-play-fill"></i>
+                <span id="bot-control-text-logs" data-i18n="config.start_bot">Start Bot</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="logs-filters" style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin-bottom: 0.75rem;">
+            <select id="logs-level-filter" class="form-control" style="max-width: 160px;">
+              <option value="all" data-i18n="logs.level_all">All levels</option>
+              <option value="error" data-i18n="logs.level_error">Error</option>
+              <option value="warn" data-i18n="logs.level_warn">Warning</option>
+              <option value="info" data-i18n="logs.level_info">Info</option>
+              <option value="debug" data-i18n="logs.level_debug">Debug</option>
+            </select>
+            <select id="logs-source-filter" class="form-control" style="max-width: 200px;">
+              <option value="all" data-i18n="logs.source_all">All sources</option>
+              <option value="[Jellyfin Poller]">Jellyfin Poller</option>
+              <option value="[SEERR WEBHOOK]">Seerr Webhook</option>
+              <option value="[Seerr]">Seerr</option>
+              <option value="[Jellyfin]">Jellyfin</option>
+              <option value="[TMDB]">TMDB</option>
+              <option value="[Discord]">Discord</option>
+              <option value="[Cache]">Cache</option>
+            </select>
+            <input type="text" id="logs-search" class="form-control" style="flex: 1; min-width: 160px;" placeholder="Search messages…" data-i18n="logs.search_placeholder" data-i18n-attr="placeholder" />
+            <span id="logs-count" style="font-size: 0.82rem; color: var(--subtext0); white-space: nowrap;"></span>
+          </div>
+
+          <div id="logs-container">
+            <div style="text-align: center; color: var(--subtext0); padding: 2rem;" data-i18n="logs.loading">
+              Lade Protokolle...
+            </div>
+          </div>
+
+          <div id="logs-loadmore-row" style="text-align: center; padding: 1rem; display: none;">
+            <button type="button" id="logs-loadmore-btn" class="btn btn-secondary" data-i18n="logs.load_more">Load more</button>
+          </div>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <div
+          class="container"
+          style="
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+          "
+        >
+          <div class="footer-links" style="margin-top: 0">
+            <a
+              href="https://github.com/Jellyforge-Dev/Questorr/issues"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n="footer.report_bug"
+               data-i18n="footer.report_bug">Report a Bug</a
+            >
+            <button id="logs-page-btn" class="footer-btn" data-i18n="footer.logs">Logs</button>
+            <span id="footer-version" style="color: var(--subtext0); font-size: 0.85rem; margin-left: 1rem;">...</span>
+          </div>
+          <div style="display:flex;align-items:center;">
+            <a id="kofi-btn" href="https://ko-fi.com/jellyforgedev" target="_blank" rel="noopener noreferrer"
+              style="display:inline-flex;align-items:center;gap:0.5rem;color:var(--subtext0);font-size:0.82rem;text-decoration:none;">
+              <img src="https://storage.ko-fi.com/cdn/cup-border.png" alt="Ko-fi" style="height:1.1rem;width:auto;">
+              <span id="kofi-btn-text" data-i18n="footer.buy_coffee">Buy me a Coffee!</span>
+            </a>
+          </div>
+        </div>
+      </footer>
+    </div><!-- /content-wrapper -->
+    <script src="https://cdn.jsdelivr.net/gh/mdbassit/Coloris@latest/dist/coloris.min.js"></script>
+    <script src="script.js"></script>
+    <script src="vendor/gsap.min.js"></script>
+    <script src="vendor/ScrollTrigger.min.js"></script>
+    <script src="animations.js"></script>
+    <script src="ui-feedback.js"></script>
+
+    <!-- Bot Auto-Start Confirmation Modal -->
+    <div id="bot-autostart-modal" class="modal-overlay" style="display: none;">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3><i class="bi bi-play-circle-fill" style="color: var(--mauve);"></i> <span data-i18n="modals.start_bot_title">Start the bot?</span></h3>
+        </div>
+        <div class="modal-body">
+          <p data-i18n="modals.start_bot_desc">You've filled in all the bot requirements. Do you want to start the bot now?</p>
+          <p class="modal-note" data-i18n="modals.start_bot_desc2">The bot connects to Discord automatically and starts watching for notifications.</p>
+        </div>
+        <div class="modal-actions">
+          <button id="modal-start-yes" class="btn btn-primary" style="background-color: var(--mauve); border-color: var(--mauve);">
+            <i class="bi bi-play-fill"></i> <span data-i18n="modals.start_bot_yes">Yes, Start Bot</span>
+          </button>
+          <button id="modal-start-no" class="btn btn-secondary">
+            <i class="bi bi-x-circle"></i> <span data-i18n="modals.start_bot_no">No, Save Only</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
+

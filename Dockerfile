@@ -27,7 +27,7 @@ LABEL org.opencontainers.image.title="Questorr" \
       org.opencontainers.image.url="https://github.com/Jellyforge-Dev/Questorr" \
       org.opencontainers.image.documentation="https://github.com/Jellyforge-Dev/Questorr/blob/main/README.md" \
       org.opencontainers.image.source="https://github.com/Jellyforge-Dev/Questorr" \
-      org.opencontainers.image.version="2.4.4" \
+      org.opencontainers.image.base.name="docker.io/library/node:20-alpine" \
       org.opencontainers.image.icon="https://raw.githubusercontent.com/Jellyforge-Dev/Questorr/main/assets/logo.png" \
       org.unraid.icon="https://raw.githubusercontent.com/Jellyforge-Dev/Questorr/main/assets/logo.png" \
       org.unraid.category="MediaServer:Other" \
@@ -54,3 +54,11 @@ COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["node", "app.js"]
+
+# Set by the GitHub workflow. At the end, so that they do not invalidate the cache.
+ARG VERSION=local
+ARG REVISION=unknown
+ARG CREATED=unknown
+LABEL org.opencontainers.image.version="$VERSION" \
+      org.opencontainers.image.revision="$REVISION" \
+      org.opencontainers.image.created="$CREATED"
